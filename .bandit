@@ -1,0 +1,4 @@
+[bandit]
+exclude = tests,.venv,docs,.pre-commit-scripts
+targets = com_natwork_pr_01531_detaction
+skips = B101,B601
