@@ -1,0 +1,142 @@
+import os
+import math
+import numpy as np
+import torch
+import yaml
+from src.fromSLISE.base import Model
+from src.fromSLISE.flatten import Flatten
+
+class CNN_4l_stride_2d_fft_finetuning(Model):
+    """
+        Convolutional Neural Network with four layers and configurable kernel size, stride and channels
+    """
+
+    def __init__(self, input_samples: int, n_classes: int, params, is_complex=False):
+
+        super().__init__(input_samples, n_classes)
+
+        self.num_layers = 4
+        
+        kernel = params['kernels']
+        kernel = kernel*self.num_layers if len(kernel)==1 else kernel
+        padding = (np.array(kernel)-1) / 2
+        padding = [int(x) for x in padding]
+        padding = np.zeros(4)
+        stride = params['stride']
+        stride = stride*self.num_layers if len(stride)==1 else stride
+        n_channels = params['channels']
+        dense_size = params['dense']
+        pooling_kernel = params['pooling']
+        self.IQ = 2 if is_complex else 1
+
+        
+        self.hyperparams_dict = {}
+        self.hyperparams_dict['name'] = "CNN_4l_stride_1d_fft"
+        self.hyperparams_dict['input_samples'] = input_samples
+        self.hyperparams_dict['n_classes'] = n_classes
+        self.hyperparams_dict['params'] = params
+        self.hyperparams_dict['is_complex'] = is_complex
+        
+
+        # Batch x IQ x input_samples
+        self.conv1 = torch.nn.Conv2d(
+            in_channels=1,
+            out_channels=n_channels[0],
+            kernel_size=(1, kernel[0]),
+            stride=(1, stride[0]),
+            bias=True,
+        )
+        self.a1 = torch.nn.ReLU()
+
+        self.conv2 = torch.nn.Conv2d(
+            in_channels=n_channels[0],
+            out_channels=n_channels[1],
+            kernel_size=(1, kernel[1]),
+            stride=(1, stride[1]),
+            bias=True,
+        )
+        self.a2 = torch.nn.ReLU()
+
+        self.conv3 = torch.nn.Conv2d(
+            in_channels=n_channels[1],
+            out_channels=n_channels[2],
+            kernel_size=(1, kernel[2]),
+            stride=(1, stride[2]),
+            bias=True,
+        )
+        self.a3 = torch.nn.ReLU()
+
+        self.conv4 = torch.nn.Conv2d(
+            in_channels=n_channels[2],
+            out_channels=n_channels[3],
+            kernel_size=(1, kernel[3]),
+            stride=(1, stride[3]),
+            bias=True,
+        )
+        self.a4 = torch.nn.ReLU()
+
+        # Flatten the input layer down to 1-d
+        self.flatten = Flatten()
+
+        output_samples = input_samples * self.IQ
+        for i in range(self.num_layers ):
+            output_samples = math.floor( (output_samples + padding[i] * 2 - (kernel[i] - 1) - 1) / (stride[i])  + 1)
+        
+        features_size = output_samples * n_channels[-1]
+        # Batch x Features
+        self.dense1_finetuned = torch.nn.Linear(features_size, n_classes)
+
+    def forward(self, x):
+        # Input Shape de x: Batch x 1 x 2 x N (N > 8192)
+        print(f"Forma de entrada a forward: {x.shape}")
+        # #Aplicar FFT a toda la señal
+        # x = x.transpose(2, 3).contiguous()  # Cambia a: Batch x 1 x N x 2
+        # c = torch.view_as_complex(x)  # Convierte a números complejos: Batch x 1 x N
+        # complex_fft = torch.fft.fft(c)  # FFT de la señal completa: Batch x 1 x N
+        # fft_view_real = torch.view_as_real(complex_fft)  # A números reales: Batch x 1 x N x 2
+        # print(f"Forma tras FFT y a real: {fft_view_real.shape}")
+
+        # # Dividir en fragmentos de 8192 muestras
+        # N = fft_view_real.size(2)  # Longitud original de la señal
+        # num_chunks = N // 8192  # Número de fragmentos completos
+        # x_chunks = fft_view_real[:, :, :num_chunks * 8192, :]  # Recortar múltiplo de 8192
+        # x_chunks = x_chunks.view(-1, 1, 8192, 2)  # Reshape: (Batch*num_chunks) x 1 x 8192 x 2
+        # print(f"Forma tras dividir en fragmentos: {x_chunks.shape}")
+        # x = x_chunks
+        
+        # x = x.transpose(2,3).contiguous()  # Shape: Batch x 1 x 8192 x 2
+        # a = x.shape
+        # print(f"Forma tras trasponer: {a}")
+        # c = torch.view_as_complex(x)  # Shape (complex): Batch x 1 x 8192
+        # print(f"Forma tras ver como complejo: {c.shape}")
+        # complex_fft = torch.fft.fft(c)  # Shape (complex): Batch x 1 x 8192
+        # print(f"Forma tras FFT: {complex_fft.shape}")
+        # fft_view_real = torch.view_as_real(complex_fft)  # Shape (real numbers): Batch x 1 x 8192 x 2
+        # print(f"Forma tras FFT_view_real: {fft_view_real.shape}")
+        # x = fft_view_real.reshape(a[0] ,a[1], a[2]*a[3])  # Shape (real numbers): Batch x 1 x 16384
+        
+        print(f"Forma de entrada a conv1: {x.shape}")
+
+        x = self.conv1(x) # Shape: Batch x 4 x 4033
+        x = self.a1(x)  # Shape: Batch x 4 x 4033
+
+        x = self.conv2(x) # Shape: Batch x 8 x 1985
+        x = self.a2(x) # Shape: Batch x 8 x 1985
+
+        x = self.conv3(x)  # Shape: Batch x 12 x 985
+        x = self.a3(x)  # Shape: Batch x 12 x 985
+
+        x = self.conv4(x) # Shape: Batch x 16 x 982
+        x = self.a4(x)  # Shape: Batch x 16 x 982
+
+        x = self.flatten(x)  # Shape: (Batch*num_chunks) x Features
+
+        x = self.dense1_finetuned(x) # Shape: (Batch*num_chunks) x n_classes
+
+        return x
+
+    def save_hyperparameters(self, path, name="hyperparameters.yaml"):
+        file_path = os.path.join(path, name)
+        with open(file_path, "w") as file:
+            yaml.dump(self.hyperparams_dict, file)
+        pass

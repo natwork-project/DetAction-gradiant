@@ -1,0 +1,30 @@
+import torch
+
+def preprocess_signal_fft(signal, fragment_size=8192):
+    """
+    Preprocesa una señal aplicando FFT y dividiéndola en fragmentos.
+
+    Args:
+        signal (torch.Tensor): Tensor de entrada con forma (Batch, Canales, Longitud).
+        fragment_size (int): Tamaño de cada fragmento después de la FFT.
+
+    Returns:
+        torch.Tensor: Tensor de fragmentos con forma (Batch*num_chunks, Canales, fragment_size, 2).
+    """
+    print(f"Forma de signal en preprocess_signal_fft: {signal.shape}")
+
+    batch_size, channels, _, length = signal.shape
+    assert length % fragment_size == 0, "La longitud debe ser un múltiplo de fragment_size"
+    
+    signal = signal.transpose(2,3).contiguous() # Shape: batch_size x 1 x length x 2
+    signal = torch.view_as_complex(signal)  # Shape (complex): batch_size x 1 x length
+
+    # Aplicar FFT
+    signal_complex = torch.fft.fft(signal)  # FFT: Batch x Canales x Longitud
+    signal_real = torch.view_as_real(signal_complex)  # Batch x Canales x Longitud x 2
+
+    # Dividir en fragmentos
+    num_chunks = length // fragment_size
+    fragments = signal_real.contiguous().view(batch_size * num_chunks, channels, 1, fragment_size * 2)
+    
+    return fragments

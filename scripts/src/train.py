@@ -1,0 +1,67 @@
+import torch
+from torch.utils.data import DataLoader
+from scripts.src.models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
+from scripts.src.preprocess import preprocess_signal_fft
+from scripts.src.utils.data_loader import get_datasets
+from scripts.src.utils.config import load_config
+
+def run():
+    # Cargar configuración e hiperparámetros
+    config = load_config("src/utils/config/config.yaml")
+
+    # Inicializar el modelo
+    model = CNN_4l_stride_2d_fft_finetuning(
+        input_samples=config["input_samples"],
+        n_classes=config["n_classes"],
+        params=config["model_params"],
+        is_complex=config["is_complex"]
+    ).to(config["device"])
+
+    # Obtener los datasets
+    train_dataset, val_dataset = get_datasets(config["data_path"])
+    train_loader = DataLoader(train_dataset, batch_size=config["batch_size"], shuffle=True)
+    val_loader = DataLoader(val_dataset, batch_size=config["batch_size"])
+
+    # Definir el optimizador y la función de pérdida
+    optimizer = torch.optim.SGD(model.parameters(), lr=config["learning_rate"])
+    loss_fn = torch.nn.CrossEntropyLoss()
+
+    # Entrenamiento
+    for epoch in range(config["epochs"]):
+        model.train()
+        epoch_loss = 0.0
+        correct = 0
+        total = 0
+
+        for signals, labels in train_loader:
+            signals, labels = signals.to(config["device"]), signals.to(config["device"])
+            
+            # Preprocesar señales: FFT y dividir en fragmentos
+            signals = preprocess_signal_fft(signals, fragment_size=8192)
+
+            # Pasar fragmentos al modelo
+            outputs = model(signals)
+            
+            # Ajustar las etiquetas (pueden necesitar repetición para cada fragmento)
+            num_chunks = signals.shape[0] // labels.shape[0]
+            labels = labels.repeat_interleave(num_chunks)
+
+            loss = loss_fn(outputs, labels)
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+
+            epoch_loss += loss.item()
+            predictions = torch.argmax(outputs, dim=1)
+            correct += (predictions == labels).sum().item()
+            total += labels.size(0)
+
+        accuracy = 100 * correct / total
+        print(f"Época {epoch+1}/{config['epochs']}, Pérdida: {epoch_loss/len(train_loader):.4f}, Precisión: {accuracy:.2f}%")
+
+    # Guardar el modelo entrenado
+    model.save(config["model_save_path"])
+    print(f"Modelo guardado en {config['model_save_path']}")
+
+if __name__ == "__main__":
+    run()
