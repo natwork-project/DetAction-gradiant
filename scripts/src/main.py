@@ -9,7 +9,7 @@ from scripts.src.models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning as CNN
 if __name__ == "__main__":
     # Seleccionar una tarea según la necesidad
     task = input("¿Qué deseas hacer? (train/evaluate/infer): ").strip().lower()
-
+    
     if task == "train":
         train.run()
     elif task == "evaluate":
