@@ -144,3 +144,6 @@ dmypy.json
 # Documentation
 docs/*
 !docs/README.md
+
+#Data
+data/
