@@ -1,10 +1,10 @@
 import numpy as np
 import torch
 
-import scripts.src.train as train
-import scripts.src.evaluate as evaluate
-import scripts.src.infer as infer
-from scripts.src.models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning as CNN_4l
+import train as train
+import evaluate as evaluate
+import infer as infer
+from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning as CNN_4l
 
 if __name__ == "__main__":
     # Seleccionar una tarea según la necesidad

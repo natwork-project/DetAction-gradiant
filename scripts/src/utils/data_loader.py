@@ -1,5 +1,7 @@
 import torch
 from torch.utils.data import Dataset
+import pickle as pickle
+import pdb
 
 class RandomSignalDataset(Dataset):
     def __init__(self, num_samples, input_samples, n_classes):
@@ -23,7 +25,6 @@ class RandomSignalDataset(Dataset):
         label = torch.randint(0, self.n_classes, (1,)).item()  # Etiqueta aleatoria
         return signal, label
 
-
 def get_datasets(data_path=None, num_samples=1000, input_samples=8192*3, n_classes=2):
     """
     Retorna datasets de entrenamiento y validación con datos aleatorios.
@@ -36,3 +37,77 @@ def get_datasets(data_path=None, num_samples=1000, input_samples=8192*3, n_class
     train_dataset = RandomSignalDataset(num_samples // 2, input_samples, n_classes)
     val_dataset = RandomSignalDataset(num_samples // 2, input_samples, n_classes)
     return train_dataset, val_dataset
+
+class SignalDataset(Dataset):
+    def __init__(self, 
+                ds_filename, 
+                duration=None, 
+                SNR_validation= False, 
+                datasetPercentage=100):
+
+        with open(ds_filename, 'rb') as f:
+            data = pickle.load(f)
+        self.classes_list, self.num_classes = data['classes_list'], data['num_classes']
+        self.params = data['params']
+        self.random_phase = data['random_phase']
+        self.SNR = data['SNR']
+        self.SNR_validation = SNR_validation
+        self.dataset_length = int(len(data['dataset'])*datasetPercentage/100)
+        self.contiguous = data['contiguous']
+        self.signal_length = data['signal_length']
+        self.dummy = data['dummy']
+        self.OSF = data['OSF']
+        self.dataset_name = data['dataset_name']
+        self.version = data['version']
+        self.num_examples_per_class = int(data['num_examples_per_class'] * datasetPercentage/100)
+        if duration is None:
+            self.duration = data['signal_length']
+        else:
+            self.duration = min(duration, data['signal_length'])
+            if self.duration != duration:
+                print("Signals cannot be cutted to", duration, "Signal length =", self.duration)
+        # Dataset preparation
+        self.dataset = []
+        self.dataset_tags = []
+        self.dataset = [i['signal'] for i in data['dataset']]
+        self.dataset_tags = [i['label'] for i in data['dataset']]
+        self.dataset_ids = [i['id'] for i in data['dataset']]
+        self.dtype = self.dataset[0].dtype
+        print("Dtype", self.dtype)
+    def is_complex(self):
+        if self.dtype == 'float64':
+            return False
+        elif self.dtype == 'complex128' or self.dtype == 'complex64' or self.dtype == 'int16':
+            return True
+        else:
+            print("Unexpected signal data type")
+    
+    def set_random_idx(self, new_random_idx):
+        if np.size(new_random_idx) < np.size(self.random_idx):
+            print("Not given enough random idx")
+            raise Exception
+        self.random_idx = new_random_idx
+
+    def __len__(self):
+        return self.dataset_length
+
+    def __getitem__(self, idx):       
+        signal_tensor = torch.zeros((1, 2, self.duration))
+        if self.dtype == np.int16:
+            csignal = complex_short_to_complex_float(self.dataset[idx], scaling=max_short)
+            signal_tensor[0, 0, :] = torch.from_numpy(np.real(csignal[:self.duration:self.OSF]))
+            signal_tensor[0, 1, :] = torch.from_numpy(np.imag(csignal[:self.duration:self.OSF]))
+            label_tensor = torch.LongTensor([int(self.dataset_tags[idx])])
+            if self.SNR_validation:
+                sample = {'id': self.dataset_ids[idx], 'signal': signal_tensor, 'label': label_tensor}
+            else:
+                sample = {'signal': signal_tensor, 'label': label_tensor}
+        return sample
+
+
+    def get_complex_signal(self, idx):
+        sample_tensor = self[idx]
+        signal = sample_tensor['signal']
+        label = sample_tensor['label']
+        csignal = (signal[0, 0, :] + 1j*signal[0, 1, :]).cpu().numpy()
+        return {'signal': csignal, 'label': label.cpu().numpy()}

@@ -3,8 +3,8 @@ import math
 import numpy as np
 import torch
 import yaml
-from src.fromSLISE.base import Model
-from src.fromSLISE.flatten import Flatten
+from fromSLISE.base import Model
+from fromSLISE.flatten import Flatten
 
 class CNN_4l_stride_2d_fft_finetuning(Model):
     """
