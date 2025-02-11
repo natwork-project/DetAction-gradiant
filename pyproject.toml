@@ -14,6 +14,7 @@ torch = "^2.5.1"
 torchvision = "^0.20.1"
 torchaudio = "^2.5.1"
 torchsig = {git = "https://github.com/TorchDSP/torchsig.git"}
+pymongo = "^4.11"
 
 [tool.poetry.group.dev.dependencies]
 bandit = {extras = ["toml"], version = "^1.7.5"}

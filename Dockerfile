@@ -14,7 +14,7 @@ COPY pyproject.toml poetry.lock /app/
 WORKDIR /app
 RUN poetry config virtualenvs.in-project true
 RUN poetry install --no-dev --no-interaction
-COPY . /app
+
 EXPOSE 8000
 
 CMD ["bash", "-c", "source $(poetry env info --path)/bin/activate && exec bash"]
