@@ -11,7 +11,7 @@ def preprocess_signal_fft(signal, fragment_size=8192):
     Returns:
         torch.Tensor: Tensor de fragmentos con forma (Batch*num_chunks, Canales, fragment_size, 2).
     """
-    print(f"Forma de signal en preprocess_signal_fft: {signal.shape}")
+    #print(f"Forma de signal en preprocess_signal_fft: {signal.shape}")
 
     batch_size, channels, _, length = signal.shape
     assert length % fragment_size == 0, "La longitud debe ser un múltiplo de fragment_size"

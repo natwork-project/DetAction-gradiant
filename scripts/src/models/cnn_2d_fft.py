@@ -3,8 +3,8 @@ import math
 import numpy as np
 import torch
 import yaml
-from src.fromSLISE.base import Model
-from src.fromSLISE.flatten import Flatten
+from fromSLISE.base import Model
+from fromSLISE.flatten import Flatten
 
 class CNN_4l_stride_2d_fft_finetuning(Model):
     """
@@ -88,7 +88,7 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
 
     def forward(self, x):
         # Input Shape de x: Batch x 1 x 2 x N (N > 8192)
-        print(f"Forma de entrada a forward: {x.shape}")
+        #print(f"Forma de entrada a forward: {x.shape}")
         # #Aplicar FFT a toda la señal
         # x = x.transpose(2, 3).contiguous()  # Cambia a: Batch x 1 x N x 2
         # c = torch.view_as_complex(x)  # Convierte a números complejos: Batch x 1 x N
@@ -115,7 +115,7 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         # print(f"Forma tras FFT_view_real: {fft_view_real.shape}")
         # x = fft_view_real.reshape(a[0] ,a[1], a[2]*a[3])  # Shape (real numbers): Batch x 1 x 16384
         
-        print(f"Forma de entrada a conv1: {x.shape}")
+        #print(f"Forma de entrada a conv1: {x.shape}")
 
         x = self.conv1(x) # Shape: Batch x 4 x 4033
         x = self.a1(x)  # Shape: Batch x 4 x 4033

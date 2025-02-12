@@ -1,4 +1,4 @@
-device: "cpu"  # O "cuda"
+device: "cuda"  # O "cuda" or "cpu"
 input_samples: 8192
 n_classes: 2
 batch_size: 32
@@ -11,5 +11,5 @@ model_params:
   dense: 256
   pooling: [2, 2, 2, 2]
 is_complex: true
-data_path: "data/"
-model_save_path: "results/model.pth"
+data_path: "../../data/"
+model_save_path: "../results/model.pth"
