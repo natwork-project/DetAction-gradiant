@@ -10,11 +10,9 @@ packages = [{include = "com_natwork_pr_01531_detaction"}]
 loguru = "^0.6.0"
 python = "^3.10.1"
 lightning = "^2.5.0.post0"
-torch = "^2.5.1"
-torchvision = "^0.20.1"
-torchaudio = "^2.5.1"
 torchsig = {git = "https://github.com/TorchDSP/torchsig.git"}
 pymongo = "^4.11"
+poethepoet = "^0.10.0"
 
 [tool.poetry.group.dev.dependencies]
 bandit = {extras = ["toml"], version = "^1.7.5"}
@@ -49,3 +47,6 @@ min_confidence = 90
 paths = ["com_natwork_pr_01531_detaction"]
 sort_by_size = true
 verbose = false
+
+[tool.poe.tasks]
+force-cuda11 = "python -m pip install torch==2.3.1+cu121 torchvision==0.18.1+cu121 -f https://download.pytorch.org/whl/torch_stable.html"
