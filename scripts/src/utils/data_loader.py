@@ -1,5 +1,6 @@
 import torch
 from torch.utils.data import Dataset
+import numpy as np
 import pickle as pickle
 import pdb
 
@@ -37,6 +38,14 @@ def get_datasets(data_path=None, num_samples=1000, input_samples=8192*3, n_class
     train_dataset = RandomSignalDataset(num_samples // 2, input_samples, n_classes)
     val_dataset = RandomSignalDataset(num_samples // 2, input_samples, n_classes)
     return train_dataset, val_dataset
+    
+# Max short value (for scaling)
+max_short = -np.iinfo(np.int16).min # -32768
+def complex_short_to_complex_float(signal, scaling=max_short):
+    re = signal[0::2]
+    im = signal[1::2]
+    x = ( re.astype(float) + 1j*im.astype(float) ) / scaling
+    return x
 
 class SignalDataset(Dataset):
     def __init__(self, 

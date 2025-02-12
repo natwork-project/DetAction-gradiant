@@ -22,18 +22,18 @@ def run():
     #train_dataset, val_dataset = get_datasets(config["data_path"])
     #train_loader = DataLoader(train_dataset, batch_size=config["batch_size"], shuffle=True)
     #val_loader = DataLoader(val_dataset, batch_size=config["batch_size"])
-    pdb.set_trace
 
     train_dataset = SignalDataset(
         f"{data_path}/train_two_class_dataset_200kclass_09_2024.pkl",
         config["input_samples"]
     )
+
     val_dataset = SignalDataset(
         f"{data_path}/test_two_class_dataset_200kclass_09_2024.pkl",
         config["input_samples"]
     )
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=True)
+    train_loader = DataLoader(train_dataset, batch_size=config["batch_size"], shuffle=True)
+    val_loader = DataLoader(val_dataset, batch_size=config["batch_size"], shuffle=True)
 
     # Definir el optimizador y la función de pérdida
     optimizer = torch.optim.SGD(model.parameters(), lr=config["learning_rate"])
@@ -46,8 +46,8 @@ def run():
         correct = 0
         total = 0
 
-        for signals, labels in train_loader:
-            signals, labels = signals.to(config["device"]), labels.to(config["device"])
+        for batch in train_loader:
+            signals, labels = batch["signal"].to(config["device"]), batch["label"].to(config["device"])
             
             # Preprocesar señales: FFT y dividir en fragmentos
             signals = preprocess_signal_fft(signals, fragment_size=8192)

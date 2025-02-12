@@ -1,4 +1,4 @@
-device: "cpu"  # O "cuda"
+device: "cuda"  # O "cuda" or "cpu"
 input_samples: 8192
 n_classes: 2
 batch_size: 32
