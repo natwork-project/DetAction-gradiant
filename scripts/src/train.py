@@ -34,11 +34,12 @@ def run():
     )
     train_loader = DataLoader(train_dataset, batch_size=config["batch_size"], shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=config["batch_size"], shuffle=True)
+    num_batches = int(len(train_dataset) / config["batch_size"])
 
     # Definir el optimizador y la función de pérdida
     optimizer = torch.optim.SGD(model.parameters(), lr=config["learning_rate"])
     loss_fn = torch.nn.CrossEntropyLoss()
-
+    progress = True
     # Entrenamiento
     for epoch in range(config["epochs"]):
         model.train()
@@ -46,16 +47,18 @@ def run():
         correct = 0
         total = 0
 
-        for batch in train_loader:
+        for b, batch in enumerate(train_loader):
             signals, labels = batch["signal"].to(config["device"]), batch["label"].to(config["device"])
-            
+            if progress:
+                if b % (num_batches / 10) == 0:
+                    nx = int(b / (num_batches / 10))
+                    print("x " * nx, "\r", end="")
             # Preprocesar señales: FFT y dividir en fragmentos
             signals = preprocess_signal_fft(signals, fragment_size=8192)
 
             optimizer.zero_grad()
             # Pasar fragmentos al modelo
-            outputs = model(signals)
-            
+            outputs = model.forward(signals)
             # Ajustar las etiquetas (pueden necesitar repetición para cada fragmento)
             num_chunks = signals.shape[0] // labels.shape[0]
             labels = labels.repeat_interleave(num_chunks)
