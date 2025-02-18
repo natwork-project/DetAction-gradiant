@@ -1,0 +1,2 @@
+vai_c_xir --xmodel ../results/vitis_ai/CNN_4l_stride_2d_fft_finetuning_int.xmodel --arch /opt/vitis_ai/compiler/arch/DPUCZDX8G/ZCU102/arch.json --output_dir ../results/vitis_ai/compiled_model --net_name natwork_zcu102_v1
+xir png ../results/vitis_ai/compiled_model/natwork_zcu102_v1.xmodel ../results/vitis_ai/compiled_model/natwork_zcu102_v1.png

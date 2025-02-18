@@ -13,3 +13,5 @@ model_params:
 is_complex: true
 data_path: "../../data/"
 model_save_path: "../results/model.pth"
+classes_list: ['not_jamming', 'jamming']
+build_dir: "../results/vitis_ai"
