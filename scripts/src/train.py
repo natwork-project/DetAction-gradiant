@@ -55,15 +55,18 @@ def plot_metrics(history):
 #FUNCIÓN PRINCIPAL
 def run():
     # Iniciar un experimento en MLflow
-    mlflow.set_tracking_uri("http://localhost:5000")
+    mlflow.set_tracking_uri("http://localhost:5001")
     mlflow.set_experiment("COM_NATWORK_PR_01531_DetAction_T5_3")
-    mlflow.log_param("artifact_location", "./mlruns")
+    #mlflow.log_param("artifact_location", "./mlruns")
 
     # Cerrar cualquier ejecución anterior antes de iniciar una nueva
     if mlflow.active_run():
         mlflow.end_run()
-
+    print(f"Antes de iniciar el run - Active Run: {mlflow.active_run()}")
+    # NOTE DEBUG
+    import pdb; pdb.set_trace()
     with mlflow.start_run():
+        print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
 
         # Cargar configuración e hiperparámetros
         config = load_config("scripts/src/utils/config/config.yaml")
@@ -157,10 +160,13 @@ def run():
         print(f"💾 Último modelo guardado en {last_model_path}")
 
         #Generar gráficos después del entrenamiento
+        #DEBUG
         plot_metrics(history)
+        print(f"Antes de log_artifact - Active Run: {mlflow.active_run()}")
         mlflow.log_artifact("Images/accuracy_plot.png")
         mlflow.log_artifact("Images/loss_plot.png")
         mlflow.log_artifact("Images/f1_score_plot.png")
+        #DEBUG
 
         #Subir los modelos a MLflow
         mlflow.log_artifact(best_model_path)
