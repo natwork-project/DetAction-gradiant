@@ -57,7 +57,7 @@ def runDPU(runner: "Runner", imgs, id_list, float_model):
         for j in range(runSize):
             cyclic_index = (count + j) % n_of_images
             imageRun = inputData[0]
-            imageRun[j, ...] = imgs[cyclic_index]["signal"].reshape(input_ndim[1:])
+            imageRun[j, ...] = imgs[cyclic_index].reshape(input_ndim[1:])
         # run with batch runSize
         job_id = runner.execute_async(inputData, outputData)
         runner.wait(job_id)    
@@ -65,6 +65,7 @@ def runDPU(runner: "Runner", imgs, id_list, float_model):
         output_scale = 1. / (2**output_fixpos)
         outputData[0] = prediction_reshape(outputData[0], output_scale)
         outputData[0] = float_model.postprocess_Linear(outputData[0])
+        outputData[0] = torch.argmax(outputData[0], dim=1).cpu().numpy()
         global prediction_list
         prediction_list[id_list[cyclic_index]] = outputData[0] 
         count += 1
@@ -104,12 +105,13 @@ def main(argv):
     
     input_fixpos = all_dpu_runners[0].get_input_tensors()[0].get_attr("fix_point")
     input_scale = 2**input_fixpos
+
     val_dataset = SignalDataset(
             f"{data_path}/{argv[3]}",
             config["input_samples"]
             )
-    val_dataset = preprocess_dataset_fft(val_dataset, config["device"]) 
-    input_dpu_dataset = preprocess_dpu(val_dataset, config["device"], input_scale)
+    val_dataset = preprocess_dataset_fft(val_dataset, config["device"])[:10]
+    input_dpu_dataset, labels = preprocess_dpu(val_dataset, config["device"], input_scale)
 
     global prediction_list
     prediction_list = [None] * len(input_dpu_dataset)
@@ -117,6 +119,7 @@ def main(argv):
     if len(input_dpu_dataset) % threadnum != 0:
         last_idx = (threadnum * len(input_dpu_dataset)//threadnum) -1
         input_dpu_dataset = input_dpu_dataset[:last_idx]
+        labels = labels[:last_idx]
     threadAll = []
     start = 0
 
@@ -143,9 +146,15 @@ def main(argv):
     total_frames = len(input_dpu_dataset)
     fps_dpu = total_frames/time_total
 
+    accuracy = np.sum(prediction_list == labels) / len(prediction_list)
+    
     print(
         "FPS =%.2f, total frames = %.2f , time total =%.6f seconds"
         % (fps_dpu, total_frames, time_total)
+    )
+    print(
+        "Accuracy =%.2f"
+        % (accuracy)
     )
 
 if __name__ == "__main__":

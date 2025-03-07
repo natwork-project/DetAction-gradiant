@@ -42,10 +42,12 @@ def preprocess_dataset_fft(dataset, device):
 
 def preprocess_dpu(dataset, device, fix_scale):
     dpu_dataset = []
+    labels = []
     for i, signal in enumerate(dataset):
         iq_samples, _ = signal["signal"].to(device), signal["label"]
         iq_samples = iq_samples.permute(0,2,3,1)
         iq_samples = iq_samples.numpy().astype(np.float32)
         iq_samples *= fix_scale
-        dpu_dataset.append({'signal': iq_samples.astype(np.int8), 'label': signal["label"]})
-    return dpu_dataset
+        dpu_dataset.append(iq_samples.astype(np.int8))
+        labels.append(signal["label"].numpy())
+    return dpu_dataset, labels
