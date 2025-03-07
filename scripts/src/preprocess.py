@@ -1,4 +1,5 @@
 import torch
+import numpy as np
 
 def preprocess_signal_fft(signal, fragment_size=8192):
     """
@@ -37,3 +38,14 @@ def preprocess_dataset_fft(dataset, device):
         fft_samples = preprocess_signal_fft(iq_samples.unsqueeze(1), fragment_size=8192)
         fft_dataset.append({'signal': fft_samples, 'label': label})
     return fft_dataset
+
+
+def preprocess_dpu(dataset, device, fix_scale):
+    dpu_dataset = []
+    for i, signal in enumerate(dataset):
+        iq_samples, _ = signal["signal"].to(device), signal["label"]
+        iq_samples = iq_samples.permute(0,2,3,1)
+        iq_samples = iq_samples.numpy().astype(np.float32)
+        iq_samples *= fix_scale
+        dpu_dataset.append({'signal': iq_samples.astype(np.int8), 'label': signal["label"]})
+    return dpu_dataset
