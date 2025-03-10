@@ -3,8 +3,9 @@ from torch.utils.data import DataLoader
 from preprocess import preprocess_dataset_fft, preprocess_dpu
 from utils.data_loader import get_datasets, SignalDataset
 from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
-from utils.config import load_config
 from utils.validate import validate_model
+from utils.config import load_config
+from utils.validate import validate_model_FPGA
 import xir
 import vart
 import threading
@@ -65,7 +66,7 @@ def runDPU(runner: "Runner", imgs, id_list, float_model):
         output_scale = 1. / (2**output_fixpos)
         outputData[0] = prediction_reshape(outputData[0], output_scale)
         outputData[0] = float_model.postprocess_Linear(outputData[0])
-        outputData[0] = torch.argmax(outputData[0], dim=1).cpu().numpy()
+        outputData[0] = int(torch.argmax(outputData[0], dim=1).cpu())
         global prediction_list
         prediction_list[id_list[cyclic_index]] = outputData[0] 
         count += 1
@@ -100,7 +101,7 @@ def main(argv):
         params=config["model_params"],
         is_complex=config["is_complex"]
     ).to(config["device"])
-    model.load_state_dict(torch.load(config["model_save_path"]))  
+    model.load_state_dict(torch.load(config["model_save_path"], map_location=torch.device('cpu')))  
     model.eval()
     
     input_fixpos = all_dpu_runners[0].get_input_tensors()[0].get_attr("fix_point")
@@ -111,6 +112,18 @@ def main(argv):
             config["input_samples"]
             )
     val_dataset = preprocess_dataset_fft(val_dataset, config["device"])[:10]
+
+    time_start = time.time()
+    predictions, true_labels = validate_model_FPGA(model, val_dataset, config["classes_list"], config["device"])
+    time_end = time.time()
+    time_total_cpu= time_end - time_start
+    total_frames_cpu = len(predictions)
+    fps_cpu = total_frames_cpu/time_total_cpu
+
+    predictions = np.array(predictions)
+    true_labels = np.array(true_labels)
+    accuracy_cpu = np.sum(predictions == true_labels) / len(predictions)*100
+    
     input_dpu_dataset, labels = preprocess_dpu(val_dataset, config["device"], input_scale)
 
     global prediction_list
@@ -145,16 +158,25 @@ def main(argv):
     del all_dpu_runners
     total_frames = len(input_dpu_dataset)
     fps_dpu = total_frames/time_total
-
-    accuracy = np.sum(prediction_list == labels) / len(prediction_list)
+    prediction_list = np.array(prediction_list)
+    labels = np.array(labels)
+    accuracy = np.sum(prediction_list == labels) / len(prediction_list)*100
     
     print(
-        "FPS =%.2f, total frames = %.2f , time total =%.6f seconds"
+        "FPS DPU=%.2f, total frames = %.2f , time total =%.6f seconds"
         % (fps_dpu, total_frames, time_total)
     )
     print(
-        "Accuracy =%.2f"
-        % (accuracy)
+        "FPS CPU=%.2f, total frames = %.2f , time total =%.6f seconds"
+        % (fps_cpu, total_frames_cpu, time_total_cpu)
+    )
+    print(
+        "Accuracy CPU float model=%.2f"
+        % (accuracy), "%"
+    )
+    print(
+        "Accuracy DPU =%.2f"
+        % (accuracy_cpu), "%"
     )
 
 if __name__ == "__main__":

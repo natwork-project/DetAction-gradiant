@@ -49,5 +49,5 @@ def preprocess_dpu(dataset, device, fix_scale):
         iq_samples = iq_samples.numpy().astype(np.float32)
         iq_samples *= fix_scale
         dpu_dataset.append(iq_samples.astype(np.int8))
-        labels.append(signal["label"].numpy())
+        labels.append(int(signal["label"]))
     return dpu_dataset, labels

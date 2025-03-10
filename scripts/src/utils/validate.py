@@ -47,4 +47,29 @@ def validate_model(model, float_model, dataloader, classes_list, device, num_bat
     """
     return accuracy
 
+def validate_model_FPGA(float_model, dataloader, classes_list, device, num_batches=None):
+
+    float_model.train(False)
+    predictions = []
+    true_labels = []
+    classes_list_nums = list(range(len(classes_list)))
+
+    if num_batches == None:  # Process all dataset to compute validation
+        num_batches = -1
+    for i, batch in enumerate(dataloader):
+        signals, labels = batch["signal"], batch["label"]
+        signals = signals.to(device)
+        labels = labels.cpu().reshape(len(labels)).numpy()
+        true_labels.extend(labels)
+
+        with torch.no_grad():
+            output = float_model.forward(signals[0])
+            output = float_model.postprocess_Linear(output)
+            preds = torch.argmax(output, dim=1).cpu().numpy()
+            predictions.extend(preds)
+
+        if i == num_batches - 1:
+            break
+    return predictions, true_labels
+
     
