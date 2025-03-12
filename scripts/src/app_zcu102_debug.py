@@ -45,7 +45,6 @@ def runDPU(runner: "Runner", imgs, id_list, float_model):
     out_tensors = {t.name:np.empty(t.dims, dtype=np.int8, order="C") for t in outputTensors}
     input_ndim = tuple(inputTensors[0].dims)
     logger.debug(f"input_ndim: {input_ndim}") 
-
     n_of_images = len(imgs)
     logger.debug(f"len(imgs) = {n_of_images}")
     count = 0
@@ -90,11 +89,9 @@ def main(argv):
         all_dpu_runners.append(vart.Runner.create_runner(subgraphs[0], "run"))
 
     logger.debug(f"len all_dpu_runners {len(all_dpu_runners)}")
-    
     config = load_config("scripts/src/utils/config/config_zcu102.yaml")
     data_path = config["data_path"]
     
-
     model = CNN_4l_stride_2d_fft_finetuning(
         input_samples=config["input_samples"],
         n_classes=config["n_classes"],
@@ -111,7 +108,7 @@ def main(argv):
             f"{data_path}/{argv[3]}",
             config["input_samples"]
             )
-    val_dataset = preprocess_dataset_fft(val_dataset, config["device"])[:10]
+    val_dataset = preprocess_dataset_fft(val_dataset, config["device"])[:20]
 
     time_start = time.time()
     predictions, true_labels = validate_model_FPGA(model, val_dataset, config["classes_list"], config["device"])
@@ -126,15 +123,15 @@ def main(argv):
     
     input_dpu_dataset, labels = preprocess_dpu(val_dataset, config["device"], input_scale)
 
-    global prediction_list
-    prediction_list = [None] * len(input_dpu_dataset)
-
     if len(input_dpu_dataset) % threadnum != 0:
         last_idx = (threadnum * len(input_dpu_dataset)//threadnum) -1
         input_dpu_dataset = input_dpu_dataset[:last_idx]
         labels = labels[:last_idx]
     threadAll = []
     start = 0
+
+    global prediction_list
+    prediction_list = [None] * len(input_dpu_dataset)
 
     for i in range(int(threadnum)):
         if (i==threadnum-1):
@@ -156,27 +153,27 @@ def main(argv):
     time_total= time_end - time_start
 
     del all_dpu_runners
-    total_frames = len(input_dpu_dataset)
+    total_frames = len(prediction_list)
     fps_dpu = total_frames/time_total
     prediction_list = np.array(prediction_list)
     labels = np.array(labels)
-    accuracy = np.sum(prediction_list == labels) / len(prediction_list)*100
-    
-    print(
-        "FPS DPU=%.2f, total frames = %.2f , time total =%.6f seconds"
-        % (fps_dpu, total_frames, time_total)
-    )
+
+    accuracy_dpu = np.sum(prediction_list == labels) / len(prediction_list)*100
     print(
         "FPS CPU=%.2f, total frames = %.2f , time total =%.6f seconds"
         % (fps_cpu, total_frames_cpu, time_total_cpu)
     )
     print(
+        "FPS DPU=%.2f, total frames = %.2f , time total =%.6f seconds"
+        % (fps_dpu, total_frames, time_total)
+    )
+    print(
         "Accuracy CPU float model=%.2f"
-        % (accuracy), "%"
+        % (accuracy_cpu), "%"
     )
     print(
         "Accuracy DPU =%.2f"
-        % (accuracy_cpu), "%"
+        % (accuracy_dpu), "%"
     )
 
 if __name__ == "__main__":
