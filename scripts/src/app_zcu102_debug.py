@@ -1,7 +1,7 @@
 import torch
 from torch.utils.data import DataLoader
 from preprocess import preprocess_dataset_fft, preprocess_dpu
-from utils.data_loader import get_datasets, SignalDataset
+from utils.data_loader import get_datasets, SignalDataset, complex_short_to_complex_float
 from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
 from utils.validate import validate_model
 from utils.config import load_config
@@ -11,10 +11,32 @@ import vart
 import threading
 import time
 import sys
+import os
 from typing import List
 from loguru import logger
 import numpy as np
 import pdb
+from pathlib import Path
+
+def load_files_block(data_path, block_size=4):
+    files = [f for f in os.listdir(data_path) if os.path.isfile(os.path.join(data_path, f))]
+    files.sort()
+    for i in range(0, len(files), block_size):
+        yield files[i:i + block_size] 
+
+def load_input(data_file, config):
+    max_short = -np.iinfo(np.int16).min 
+    data = np.load(data_file)
+    signal = data['signal']
+    label = data['label']
+    dtype = signal.dtype
+    signal_tensor = torch.zeros((1, 2, config["input_samples"]))
+    csignal = complex_short_to_complex_float(signal, scaling=max_short)
+    signal_tensor[0, 0, :] = torch.from_numpy(np.real(csignal[:config["input_samples"]:1]))
+    signal_tensor[0, 1, :] = torch.from_numpy(np.imag(csignal[:config["input_samples"]:1]))
+    label_tensor = torch.LongTensor([int(label)])
+    sample = {'signal': signal_tensor, 'label': label_tensor}
+    return sample
 
 def get_child_subgraph_dpu(graph: "Graph") -> List["Subgraph"]:
     assert graph is not None, "'graph' should not be None."
@@ -29,7 +51,6 @@ def get_child_subgraph_dpu(graph: "Graph") -> List["Subgraph"]:
         cs for cs in child_subgraphs
         if cs.has_attr("device") and cs.get_attr("device").upper() == "DPU"
     ]
-
 
 def prediction_reshape(fix_pred, output_scale):
     fix_pred = torch.as_tensor(fix_pred)
@@ -104,59 +125,74 @@ def main(argv):
     input_fixpos = all_dpu_runners[0].get_input_tensors()[0].get_attr("fix_point")
     input_scale = 2**input_fixpos
 
-    val_dataset = SignalDataset(
-            f"{data_path}/{argv[3]}",
-            config["input_samples"]
-            )
-    val_dataset = preprocess_dataset_fft(val_dataset, config["device"])[:20]
+    predictions_cpu = []
+    true_labels_cpu = []
+    time_total_cpu = 0
+    time_total_dpu = 0
+    true_labels_dpu = []
 
-    time_start = time.time()
-    predictions, true_labels = validate_model_FPGA(model, val_dataset, config["classes_list"], config["device"])
-    time_end = time.time()
-    time_total_cpu= time_end - time_start
-    total_frames_cpu = len(predictions)
-    fps_cpu = total_frames_cpu/time_total_cpu
-
-    predictions = np.array(predictions)
-    true_labels = np.array(true_labels)
-    accuracy_cpu = np.sum(predictions == true_labels) / len(predictions)*100
-    
-    input_dpu_dataset, labels = preprocess_dpu(val_dataset, config["device"], input_scale)
-
-    if len(input_dpu_dataset) % threadnum != 0:
-        last_idx = (threadnum * len(input_dpu_dataset)//threadnum) -1
-        input_dpu_dataset = input_dpu_dataset[:last_idx]
-        labels = labels[:last_idx]
-    threadAll = []
-    start = 0
-
+    data_path_dir = Path(data_path)
+    total_inputs_dataset = sum(1 for file in data_path_dir.iterdir() if file.is_file() and file.suffix == '.npz')
     global prediction_list
-    prediction_list = [None] * len(input_dpu_dataset)
+    prediction_list = [None] * total_inputs_dataset
+    start_index = 0
 
-    for i in range(int(threadnum)):
-        if (i==threadnum-1):
-            end = len(input_dpu_dataset)
-        else:
-            end = start + (len(input_dpu_dataset)//threadnum)
-        in_q = input_dpu_dataset[start:end]
-        id_list = list(range(start, end))
-        t1 = threading.Thread(target=runDPU, args=(all_dpu_runners[i], in_q, id_list, model))
-        threadAll.append(t1)
-        start = end
+    for files_block in load_files_block(data_path):
+        val_dataset = []
+        for file in files_block:
+            file_path = os.path.join(data_path, file)
+            val_dataset.append(load_input(file_path, config))
+            
+        val_dataset = preprocess_dataset_fft(val_dataset, config["device"])
+        time_start = time.time()
+        predictions, true_labels_val = validate_model_FPGA(model, val_dataset, config["classes_list"], config["device"])
+        time_end = time.time()
+        time_total_cpu += time_end - time_start
 
-    time_start = time.time()
-    for x in threadAll:
-        x.start()
-    for x in threadAll:
-        x.join()
-    time_end = time.time()
-    time_total= time_end - time_start
+        predictions = np.array(predictions)
+        true_labels_val = np.array(true_labels_val)
+        predictions_cpu.extend(predictions)
+        true_labels_cpu.extend(true_labels_val)
+            
+        input_dpu_dataset, labels = preprocess_dpu(val_dataset, config["device"], input_scale)
 
+        if len(input_dpu_dataset) % threadnum != 0:
+            last_idx = (threadnum * len(input_dpu_dataset)//threadnum) -1
+            input_dpu_dataset = input_dpu_dataset[:last_idx]
+            labels = labels[:last_idx]
+            true_labels_dpu.extend(labels)
+        threadAll = []
+        start_tensor = 0
+        for i in range(int(threadnum)):
+            if (i==threadnum-1):
+                end_index = start_index + len(input_dpu_dataset)
+                end_tensor = len(input_dpu_dataset)
+            else:
+                end_index = start_index + (len(input_dpu_dataset)//threadnum)
+                end_tensor = start_tensor + (len(input_dpu_dataset)//threadnum)
+            in_q = input_dpu_dataset[start_tensor:end_tensor]
+            id_list = list(range(start_index, end_index))
+            t1 = threading.Thread(target=runDPU, args=(all_dpu_runners[i], in_q, id_list, model))
+            threadAll.append(t1)
+            start_index = end_index
+            start_tensor = end_tensor
+        time_start = time.time()
+        for x in threadAll:
+            x.start()
+        for x in threadAll:
+            x.join()
+        time_end = time.time()
+        time_total_dpu += time_end - time_start
+    
+    accuracy_cpu = np.sum(predictions_cpu == true_labels_cpu) / len(predictions_cpu)*100
+    total_frames_cpu = len(predictions_cpu)
+    fps_cpu = total_frames_cpu/time_total_cpu
     del all_dpu_runners
-    total_frames = len(prediction_list)
-    fps_dpu = total_frames/time_total
-    prediction_list = np.array(prediction_list)
-    labels = np.array(labels)
+    total_frames = len(true_labels_dpu)
+    fps_dpu = total_frames/time_total_dpu
+
+    prediction_list = np.array(prediction_list)[:total_frames]
+    labels = np.array(true_labels_dpu)
 
     accuracy_dpu = np.sum(prediction_list == labels) / len(prediction_list)*100
     print(
@@ -165,7 +201,7 @@ def main(argv):
     )
     print(
         "FPS DPU=%.2f, total frames = %.2f , time total =%.6f seconds"
-        % (fps_dpu, total_frames, time_total)
+        % (fps_dpu, total_frames, time_total_dpu)
     )
     print(
         "Accuracy CPU float model=%.2f"
