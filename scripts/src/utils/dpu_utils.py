@@ -2,6 +2,7 @@ import xir
 import vart
 from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning 
 import torch
+import numpy as np
 from typing import List
 from loguru import logger
 
@@ -44,5 +45,14 @@ def get_dpu_runners(threadnum, subgraphs):
     for i in range(int(threadnum)):
         all_dpu_runners.append(vart.Runner.create_runner(subgraphs[0], "run"))
     logger.debug(f"len all_dpu_runners {len(all_dpu_runners)}")
-    return all_dpu_runners
+    input_fixpos = all_dpu_runners[0].get_input_tensors()[0].get_attr("fix_point")
+    input_scale = 2**input_fixpos
+    return all_dpu_runners, input_scale
     
+def calculate_accuracy(predictions, labels):
+    predictions = np.array(predictions)[:len(labels)]
+    labels = np.array(labels)
+    accuracy = np.sum(predictions == labels) / len(predictions)*100
+    return accuracy
+
+
