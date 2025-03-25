@@ -2,6 +2,7 @@ import torch
 from torch.utils.data import Dataset
 import numpy as np
 import pickle as pickle
+import os
 import pdb
 
 class RandomSignalDataset(Dataset):
@@ -120,3 +121,23 @@ class SignalDataset(Dataset):
         label = sample_tensor['label']
         csignal = (signal[0, 0, :] + 1j*signal[0, 1, :]).cpu().numpy()
         return {'signal': csignal, 'label': label.cpu().numpy()}
+
+def load_files_block(data_path, block_size=4):
+    files = [f for f in os.listdir(data_path) if os.path.isfile(os.path.join(data_path, f))]
+    files.sort()
+    for i in range(0, len(files), block_size):
+        yield files[i:i + block_size] 
+
+def load_input(data_file, config):
+    max_short = -np.iinfo(np.int16).min 
+    data = np.load(data_file)
+    signal = data['signal']
+    label = data['label']
+    dtype = signal.dtype
+    signal_tensor = torch.zeros((1, 2, config["input_samples"]))
+    csignal = complex_short_to_complex_float(signal, scaling=max_short)
+    signal_tensor[0, 0, :] = torch.from_numpy(np.real(csignal[:config["input_samples"]:1]))
+    signal_tensor[0, 1, :] = torch.from_numpy(np.imag(csignal[:config["input_samples"]:1]))
+    label_tensor = torch.LongTensor([int(label)])
+    sample = {'signal': signal_tensor, 'label': label_tensor}
+    return sample
