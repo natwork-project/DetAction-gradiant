@@ -6,7 +6,7 @@ from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
 from utils.validate import validate_model
 from utils.config import load_config
 from utils.validate import validate_model_FPGA
-from utils.dpu_utils import get_child_subgraph_dpu, prediction_reshape, get_subgraphs, get_dpu_runners, calculate_accuracy
+from utils.dpu_utils import get_child_subgraph_dpu, prediction_reshape, get_subgraphs, get_dpu_runners, calculate_accuracy, get_index_id_lists
 import threading
 import time
 import sys
@@ -50,12 +50,22 @@ def runDPU(runner: "Runner", imgs, id_list, float_model):
 def main(argv):
     global threadnum
     threadnum = int(argv[1])
-    subgraphs = get_subgraphs(argv[2])
-    all_dpu_runners, input_scale = get_dpu_runners(threadnum, subgraphs)
+    predictions_cpu = []
+    true_labels_cpu = []
+    time_total_cpu = 0
+    time_total_dpu = 0
+    true_labels_dpu = []
     config = load_config("scripts/src/utils/config/config_zcu102.yaml")
     data_path = config["data_path"]
     data_path_dir = Path(data_path)
+    total_inputs_dataset = sum(1 for file in data_path_dir.iterdir() if file.is_file() and file.suffix == '.npz')
+    global prediction_list
+    prediction_list = [None] * total_inputs_dataset
+    index_range = np.zeros(2, dtype=int)
 
+    subgraphs = get_subgraphs(argv[2])
+    all_dpu_runners, input_scale = get_dpu_runners(threadnum, subgraphs)
+    
     model = CNN_4l_stride_2d_fft_finetuning(
         input_samples=config["input_samples"],
         n_classes=config["n_classes"],
@@ -64,16 +74,7 @@ def main(argv):
     ).to(config["device"])
     model.load_state_dict(torch.load(config["model_save_path"], map_location=torch.device('cpu')))  
     model.eval()
-    predictions_cpu = []
-    true_labels_cpu = []
-    time_total_cpu = 0
-    time_total_dpu = 0
-    true_labels_dpu = []
-    total_inputs_dataset = sum(1 for file in data_path_dir.iterdir() if file.is_file() and file.suffix == '.npz')
-    global prediction_list
-    prediction_list = [None] * total_inputs_dataset
-    start_index = 0
-
+    
     for files_block in load_files_block(data_path):
         val_dataset = []
         for file in files_block:
@@ -95,22 +96,9 @@ def main(argv):
             labels = labels[:last_idx]
         true_labels_dpu.extend(labels)
         threadAll = []
-        start_tensor = 0
+        tensor_range = np.zeros(2, dtype=int)
         for i in range(int(threadnum)):
-            if (i==threadnum-1):
-                if threadnum == 1:
-                    end_index = start_index + len(input_dpu_dataset)
-                    end_tensor = len(input_dpu_dataset)
-                else:
-                    end_index = start_index + 1
-                    end_tensor = len(input_dpu_dataset)
-            else:
-                end_index = start_index + (len(input_dpu_dataset)//threadnum)
-                end_tensor = start_tensor + (len(input_dpu_dataset)//threadnum)
-            in_q = input_dpu_dataset[start_tensor:end_tensor]
-            id_list = list(range(start_index, end_index))
-            start_index = end_index
-            start_tensor = end_tensor                                                         
+            in_q, id_list, index_range, tensor_range = get_index_id_lists(i, input_dpu_dataset, threadnum, index_range, tensor_range)                                                        
             t1 = threading.Thread(target=runDPU, args=(all_dpu_runners[i], in_q, id_list, model))
             threadAll.append(t1)
         time_start = time.time()

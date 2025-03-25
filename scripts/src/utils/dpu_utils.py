@@ -55,4 +55,21 @@ def calculate_accuracy(predictions, labels):
     accuracy = np.sum(predictions == labels) / len(predictions)*100
     return accuracy
 
+def get_index_id_lists(i, dataset, threadnum, index_range, tensor_range):
+    N = len(dataset)
+    if (i==threadnum-1):
+        if threadnum == 1:
+            index_range[1] = index_range[0] + N
+            tensor_range[1] = N
+        else:
+            index_range[1] = index_range[0] + 1
+            tensor_range[1] = N
+    else:
+        index_range[1] = index_range[0] + (N//threadnum)
+        tensor_range[1] = tensor_range[0] + (N//threadnum)
+    in_q = dataset[tensor_range[0]:tensor_range[1]]
+    id_list = list(range(index_range[0], index_range[1]))
+    index_range[0] = index_range[1]
+    tensor_range[0] = tensor_range[1] 
+    return in_q, id_list, index_range, tensor_range
 
