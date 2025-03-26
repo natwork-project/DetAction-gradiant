@@ -1,3 +1,5 @@
+# -*- coding: utf-8 -*-
+
 import torch
 import mlflow
 import matplotlib.pyplot as plt
@@ -11,12 +13,7 @@ from scripts.src.validate_model import validate_model
 from scripts.src.count_dataset_samples import count_dataset_samples
 
 def plot_metrics(history):
-    """
-    Función que genera gráficos de loss, accuracy y f1-score por epoch.
-    Guarda cada gráfica como una imagen.
-    """
     epochs = range(1, len(history["train_loss"]) + 1)
-
     #Gráfica de Accuracy
     plt.figure()
     plt.plot(epochs, history["train_accuracy"], label="Train Accuracy", marker="o")
