@@ -21,9 +21,7 @@ def runDPU(runner: "Runner", imgs, id_list, float_model):
     outputTensors = runner.get_output_tensors()
     out_tensors = {t.name:np.empty(t.dims, dtype=np.int8, order="C") for t in outputTensors}
     input_ndim = tuple(inputTensors[0].dims)
-    logger.debug(f"input_ndim: {input_ndim}") 
     n_of_images = len(imgs)
-    logger.debug(f"len(imgs) = {n_of_images}")
     count = 0
 
     while count < n_of_images:
@@ -58,11 +56,17 @@ def main(argv):
     config = load_config("scripts/src/utils/config/config_zcu102.yaml")
     data_path = config["data_path"]
     data_path_dir = Path(data_path)
-    total_inputs_dataset = sum(1 for file in data_path_dir.iterdir() if file.is_file() and file.suffix == '.npz')
+    data_files = [file for file in data_path_dir.iterdir() if file.is_file() and file.suffix == '.npz']
+    total_inputs_dataset = len(data_files)
+    print(total_inputs_dataset)
+    if total_inputs_dataset % 2 != 0:
+        total_inputs_dataset = total_inputs_dataset - 1 if total_inputs_dataset > 1 else total_inputs_dataset + 1
+    data_files = data_files[:total_inputs_dataset]
     global prediction_list
     prediction_list = [None] * total_inputs_dataset
     index_range = np.zeros(2, dtype=int)
-
+    remaining_inputs = []
+    remaining_labels = []
     subgraphs = get_subgraphs(argv[2])
     all_dpu_runners, input_scale = get_dpu_runners(threadnum, subgraphs)
     
@@ -74,13 +78,11 @@ def main(argv):
     ).to(config["device"])
     model.load_state_dict(torch.load(config["model_save_path"], map_location=torch.device('cpu')))  
     model.eval()
-    
-    for files_block in load_files_block(data_path):
+
+    for files_block in load_files_block(data_files):
         val_dataset = []
-        for file in files_block:
-            file_path = os.path.join(data_path, file)
+        for file_path in files_block:
             val_dataset.append(load_input(file_path, config))
-            
         val_dataset = preprocess_dataset_fft(val_dataset, config["device"])
         time_start = time.time()
         predictions, true_labels_val = validate_model_FPGA(model, val_dataset, config["classes_list"], config["device"])
@@ -108,7 +110,6 @@ def main(argv):
             x.join()
         time_end = time.time()
         time_total_dpu += time_end - time_start
-    
     accuracy_cpu = calculate_accuracy(predictions_cpu, true_labels_cpu)
     total_frames_cpu = len(predictions_cpu)
     fps_cpu = total_frames_cpu/time_total_cpu

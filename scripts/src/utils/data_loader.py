@@ -122,11 +122,9 @@ class SignalDataset(Dataset):
         csignal = (signal[0, 0, :] + 1j*signal[0, 1, :]).cpu().numpy()
         return {'signal': csignal, 'label': label.cpu().numpy()}
 
-def load_files_block(data_path, block_size=4):
-    files = [f for f in os.listdir(data_path) if os.path.isfile(os.path.join(data_path, f))]
-    files.sort()
-    for i in range(0, len(files), block_size):
-        yield files[i:i + block_size] 
+def load_files_block(data_files, block_size=20):
+    for i in range(0, len(data_files), block_size):
+        yield data_files[i:i + block_size] 
 
 def load_input(data_file, config):
     max_short = -np.iinfo(np.int16).min 

@@ -62,8 +62,8 @@ def get_index_id_lists(i, dataset, threadnum, index_range, tensor_range):
             index_range[1] = index_range[0] + N
             tensor_range[1] = N
         else:
-            index_range[1] = index_range[0] + 1
-            tensor_range[1] = N
+            index_range[1] = index_range[0] + (N//threadnum)
+            tensor_range[1] = tensor_range[0] + (N//threadnum)
     else:
         index_range[1] = index_range[0] + (N//threadnum)
         tensor_range[1] = tensor_range[0] + (N//threadnum)
