@@ -13,9 +13,10 @@ lightning = "^2.5.0.post0"
 torchsig = {git = "https://github.com/TorchDSP/torchsig.git"}
 pymongo = "^4.11"
 poethepoet = "^0.10.0"
-bson = "^0.5.10"
 mlflow = "^2.20.2"
 boto3 = "^1.36.23"
+torch = "^2.6.0"
+torchvision = "^0.21.0"
 
 [tool.poetry.group.dev.dependencies]
 bandit = {extras = ["toml"], version = "^1.7.5"}
