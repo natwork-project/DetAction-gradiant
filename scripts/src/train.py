@@ -2,6 +2,9 @@
 
 import torch
 import mlflow
+import os
+from pymongo import MongoClient
+
 import matplotlib.pyplot as plt
 from torch.utils.data import DataLoader
 from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
@@ -11,6 +14,10 @@ from utils.config import load_config
 from scripts.src.train_one_epoch import train_one_epoch
 from scripts.src.validate_model import validate_model
 from scripts.src.count_dataset_samples import count_dataset_samples
+
+def project_path(relative: str) -> str:
+    return os.path.join(os.environ.get("PROJECT_ROOT", "."), relative)
+
 
 def plot_metrics(history):
     epochs = range(1, len(history["train_loss"]) + 1)
@@ -23,7 +30,7 @@ def plot_metrics(history):
     plt.legend()
     plt.grid()
     plt.title("Evolución de Accuracy por Época")
-    plt.savefig("Images/accuracy_plot.png")  # Guardar imagen
+    plt.savefig(project_path("Images/accuracy_plot.png"))  # Guardar imagen
     plt.close()
 
     #Gráfica de Loss
@@ -35,7 +42,7 @@ def plot_metrics(history):
     plt.legend()
     plt.grid()
     plt.title("Evolución de Loss por Época")
-    plt.savefig("Images/loss_plot.png")  # Guardar imagen
+    plt.savefig(project_path("Images/loss_plot.png"))  # Guardar imagen
     plt.close()
 
     #Gráfica de F1-Score (solo validación)
@@ -46,13 +53,13 @@ def plot_metrics(history):
     plt.legend()
     plt.grid()
     plt.title("Evolución de F1-Score por Época")
-    plt.savefig("Images/f1_score_plot.png")  # Guardar imagen
+    plt.savefig(project_path("Images/f1_score_plot.png"))  # Guardar imagen
     plt.close()
 
 #FUNCIÓN PRINCIPAL
 def run():
     # Iniciar un experimento en MLflow
-    mlflow.set_tracking_uri("http://localhost:5001")
+    mlflow.set_tracking_uri("http://mlflow_COM:5000")
     mlflow.set_experiment("COM_NATWORK_PR_01531_DetAction_T5_3")
     #mlflow.log_param("artifact_location", "./mlruns")
 
@@ -66,8 +73,8 @@ def run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
 
         # Cargar configuración e hiperparámetros
-        config = load_config("scripts/src/utils/config/config.yaml")
-        data_path = config["data_path"]
+        config = load_config(project_path("/scripts/src/utils/config/config.yaml"))
+        data_path = project_path(config["data_path"])
         
         # Inicializar el modelo
         model = CNN_4l_stride_2d_fft_finetuning(
@@ -76,6 +83,23 @@ def run():
             params=config["model_params"],
             is_complex=config["is_complex"]
         ).to(config["device"])
+
+        #Conectar con Mongo
+        client = MongoClient("mongodb://mongo:27017")
+        db = client["signaldb"]
+        collection = db["sigmf"]
+
+        # NOTE Debug
+        pdb.set_trace()
+
+        select = {"_id": 1, "metadata.global.core:datatype": 1, "metadata.global.core:sample_rate": 1,"metadata.annotations.core:label": 1, "metadata.annotations.core:sample_count": 1}
+        myquery = {"metadata.annotations": {"$elemMatch": {"core:label": {"$regex": "5G", "$options": "i"}}}}
+        cursor = collection.find(myquery,select)
+        signals = list(cursor)
+        print(f"🔎 Encontradas {len(signals)} señales en MongoDB para las clases: {class_labels}")
+
+        # NOTE Debug
+        pdb.set_trace()
 
         # Obtener los datasets
         train_dataset = SignalDataset(
@@ -89,7 +113,7 @@ def run():
         )
 
         #Mirar distribución de muestras del dataset:
-        train_distribution, val_distribution, dataset_summary_path = count_dataset_samples(train_dataset, val_dataset)
+        train_distribution, val_distribution, dataset_summary_path = count_dataset_samples(train_dataset, val_dataset,project_path("/scripts/results/dataset_summary.txt"))
         mlflow.log_artifact(dataset_summary_path)
 
         train_loader = DataLoader(train_dataset, batch_size=config["batch_size"], shuffle=True)
@@ -101,8 +125,8 @@ def run():
 
         #Inicializar variables para guardar los mejores pesos
         best_f1_score = 0.0  # Se usará para comparar mejoras
-        best_model_path = "scripts/results/best_model.pth"  
-        last_model_path = "scripts/results/last_model.pth"
+        best_model_path = project_path("/scripts/results/best_model.pth")  
+        last_model_path = project_path("/scripts/results/last_model.pth")
 
         #Almacenar métricas por época para graficar luego
         history = {
@@ -115,14 +139,15 @@ def run():
 
         # Entrenamiento
         for epoch in range(config["epochs"]):
-            #Sacar por cada epoch un predict con la validación, y sacar más cosas como CM (esta al acabar), F1_score (para train y validación)
-            #sacar curvas de como van avanzando las métricas de accuracy y F1 con las epochs
-            #meter MLFlow
             #mirar lo de las rutas al ejecutar, si se puede usar con VSCode dentro de la imagen docker
             #mirar como quedarnos con los mejores pesos del etrenamiento en la validacion y comparando accuracy, no con los últimos (epoch a epoch se van comparando los nuevos con los mejores y acabas con best y last)
-            #estan en slise algunas cosas
             #mirar lo de early stopping (si no vas mejorando paras)
-            #revisar qué métricas son de interés para este caso de uso
+            
+            # Conexión con la DB de señales en Mongo
+            client = MongoClient("mongodb://mongo:27017")
+            db = client["signaldb"]
+            collection = db["sigmf"]
+
             train_loss, train_accuracy = train_one_epoch(model, train_loader, optimizer, loss_fn, config["device"])
             val_loss, val_accuracy, val_f1, cm = validate_model(model, val_loader, loss_fn, config["device"])
 
@@ -160,9 +185,9 @@ def run():
         #DEBUG
         plot_metrics(history)
         print(f"Antes de log_artifact - Active Run: {mlflow.active_run()}")
-        mlflow.log_artifact("Images/accuracy_plot.png")
-        mlflow.log_artifact("Images/loss_plot.png")
-        mlflow.log_artifact("Images/f1_score_plot.png")
+        mlflow.log_artifact(project_path("/Images/accuracy_plot.png"))
+        mlflow.log_artifact(project_path("/Images/loss_plot.png"))
+        mlflow.log_artifact(project_path("/Images/f1_score_plot.png"))
         #DEBUG
 
         #Subir los modelos a MLflow
