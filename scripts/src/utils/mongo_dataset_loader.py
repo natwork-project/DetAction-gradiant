@@ -127,3 +127,33 @@ def load_datasets_from_mongo(
                     continue
 
     return train_dataset, val_dataset
+
+if __name__ == "__main__":
+    # Parámetros de ejemplo para testeo
+    NUM_SIGNALS_PER_CLASS = 5
+    CLASS_LABELS = ["jamming", "5G", "jamming+5G"]
+    SIGNAL_LENGTH = 2048
+    SAMPLE_RATE = 5e6
+    TRAIN_SPLIT = 0.8
+
+    print("🚀 Cargando datasets desde MongoDB...")
+    train_dataset, val_dataset = load_datasets_from_mongo(
+        num_signals_per_class=NUM_SIGNALS_PER_CLASS,
+        class_labels=CLASS_LABELS,
+        signal_length=SIGNAL_LENGTH,
+        sample_rate=SAMPLE_RATE,
+        train_split=TRAIN_SPLIT
+    )
+
+    print(f"\n✅ Train set: {len(train_dataset)} muestras")
+    print(f"✅ Validation set: {len(val_dataset)} muestras")
+
+    # Mostrar un ejemplo
+    if train_dataset:
+        print("\n📦 Ejemplo de muestra del train dataset:")
+        sample = train_dataset[0]
+        for k, v in sample.items():
+            if isinstance(v, np.ndarray):
+                print(f"{k}: shape={v.shape}, dtype={v.dtype}")
+            else:
+                print(f"{k}: {v}")
