@@ -20,7 +20,7 @@ def main():
         print(f"🚀 Run ID: {run.info.run_id}")
 
         # Crear archivo de prueba
-        test_file_path = "test_artifact.txt"
+        test_file_path = "test_artifact_NAT.txt"
         with open(test_file_path, "w") as f:
             f.write("Esto es un artefacto de prueba para MLflow.")
 
