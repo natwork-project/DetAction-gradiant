@@ -104,6 +104,7 @@ def load_datasets_from_mongo(
                     last_start_idx = total_samples - n_resample
 
                     if last_start_idx <= 0:
+                        print("La señal es demasiado corta")
                         continue  # La señal es demasiado corta
 
                     j = random.randint(0, last_start_idx)
