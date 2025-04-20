@@ -28,8 +28,12 @@ if __name__ == "__main__":
 
     assert isinstance(signal, torch.Tensor), "Signal no es tensor"
     assert signal.shape[0] == 1 and signal.shape[1] == 2, "Shape inesperado en signal"
+    assert signal.shape[2] == 8192, "Longitud del fragmento incorrecta"
+    assert signal.dtype == torch.float32, "El dtype del signal no es float32"
+
     assert isinstance(label, torch.Tensor), "Label no es tensor"
     assert label.ndim == 0, "Label no escalar"
+    assert label.dtype == torch.int64, "El dtype del label no es int64"
 
     print("✅ test_signal_dataset_fft PASÓ con éxito")
     os.remove(dummy_path)

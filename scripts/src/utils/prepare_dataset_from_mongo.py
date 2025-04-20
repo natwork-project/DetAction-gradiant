@@ -10,19 +10,34 @@ from typing import List, Tuple
 
 def normalize_signal(signal: np.ndarray) -> np.ndarray:
     """Normaliza la señal compleja a [-1, 1] en parte real e imaginaria."""
+    
     real = np.real(signal)
     imag = np.imag(signal)
+    if real.max() == real.min() or imag.max() == imag.min():
+        print(f"⚠️ Dominio nulo en señal: real [{real.min()}, {real.max()}], imag [{imag.min()}, {imag.max()}]")
+    
     norm_real = 2 * (real - real.min()) / (real.max() - real.min()) - 1
     norm_imag = 2 * (imag - imag.min()) / (imag.max() - imag.min()) - 1
     return (norm_real + 1j * norm_imag).astype(np.complex64)
 
 
-def load_signal_file(path: str) -> np.ndarray:
+def load_signal_file(path: str, datatype: str) -> np.ndarray:
+    print(f"Datatype: {datatype}")
     try:
-        return np.fromfile(path, dtype=np.complex64)
+        if datatype in ["cf32", "cf32_le", "cf32le"]:
+            return np.fromfile(path, dtype=np.complex64)
+        elif datatype in ["cf64", "cf64_le"]:
+            return np.fromfile(path, dtype=np.complex128)
+        elif datatype in ["int16", "i16"]:
+            raw = np.fromfile(path, dtype=np.int16)
+            return raw[::2] + 1j * raw[1::2]
+        else:
+            print(f"❌ Tipo de dato no soportado: {datatype}")
+            return None
     except Exception as e:
         print(f"❌ Error loading {path}: {e}")
         return None
+
 
 
 def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]:
@@ -54,7 +69,8 @@ def prepare_fragment_dataset(
         "_id": 1,
         "metadata.annotations.core:label": 1,
         "metadata.annotations.core:sample_count": 1,
-        "metadata.global.core:sample_rate": 1
+        "metadata.global.core:sample_rate": 1,
+        "metadata.global.core:datatype": 1
     }
 
     query = {
@@ -89,7 +105,7 @@ def prepare_fragment_dataset(
                     sig_rate = float(sig["metadata"]["global"]["core:sample_rate"])
                     total_samples = sig["metadata"]["annotations"][0]["core:sample_count"]
                     sigmf_path = f"/data/db/{sig_id}.sigmf-data"
-                    raw = load_signal_file(sigmf_path)
+                    raw = load_signal_file(sigmf_path, datatype=sig["metadata"]["global"]["core:datatype"])
                     if raw is None or len(raw) < signal_length:
                         continue
 
@@ -103,7 +119,15 @@ def prepare_fragment_dataset(
                         segment = resample_poly(segment, up=fraction.numerator, down=fraction.denominator)
                     segment = segment[:signal_length]
 
+                    print(f"🔍 ID {sig_id} - min: {np.min(segment)}, max: {np.max(segment)}, len: {len(segment)}")
+
                     norm = normalize_signal(segment)
+
+                    # Filtro para NaN o Inf
+                    if not np.isfinite(norm).all():
+                        print(f"⚠️ Señal con valores no finitos tras normalización: {sig_id}")
+                        continue
+                    
                     fragments = fft_and_fragment(norm, fragment_size)
                     for frag in fragments:
                         target_set.append({
