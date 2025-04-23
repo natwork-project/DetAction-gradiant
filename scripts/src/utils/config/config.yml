@@ -15,3 +15,19 @@ data_path: "../../data/"
 model_save_path: "../results/model.pth"
 classes_list: ['not_jamming', 'jamming']
 build_dir: "../results/vitis_ai"
+
+device: "cuda"  # O "cuda" or "cpu"
+input_samples: 8192
+n_classes: 2
+batch_size: 128
+epochs: 2
+learning_rate: 0.001
+model_params:
+  kernels: [3, 3, 3, 3]
+  stride: [1, 2, 2, 2]
+  channels: [16, 32, 64, 128]
+  dense: 256
+  pooling: [2, 2, 2, 2]
+is_complex: true
+data_path: "scripts/data"
+model_save_path: "scripts/results/model.pth"

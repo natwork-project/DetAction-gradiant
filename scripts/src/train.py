@@ -8,7 +8,7 @@ import pdb
 
 def run():
     # Cargar configuración e hiperparámetros
-    config = load_config("utils/config/config.yaml")
+    config = load_config("utils/config/config.yml")
     data_path = config["data_path"]
     # Inicializar el modelo
     model = CNN_4l_stride_2d_fft_finetuning(

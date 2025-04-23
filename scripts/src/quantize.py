@@ -28,7 +28,7 @@ def parse_opt():
 
 def run(args):
     # Cargar configuración e hiperparámetros
-    config = load_config("utils/config/config.yaml")
+    config = load_config("utils/config/config.yml")
     data_path = config["data_path"]
     quant_model_save = config["build_dir"]
     quant_mode = args.quant_mode

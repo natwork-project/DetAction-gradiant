@@ -53,7 +53,7 @@ def main(argv):
     time_total_cpu = 0
     time_total_dpu = 0
     true_labels_dpu = []
-    config = load_config("scripts/src/utils/config/config_zcu102.yaml")
+    config = load_config("scripts/src/utils/config/config_zcu102.yml")
     data_path = config["data_path"]
     data_path_dir = Path(data_path)
     data_files = [file for file in data_path_dir.iterdir() if file.is_file() and file.suffix == '.npz']
