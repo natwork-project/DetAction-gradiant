@@ -58,6 +58,7 @@ def plot_metrics(history):
 
 #FUNCIÓN PRINCIPAL
 def run():
+
     # Iniciar un experimento en MLflow
     mlflow.set_tracking_uri("http://mlflow_COM:5000")
     mlflow.set_experiment("COM_NATWORK_PR_01531_DetAction_T5_3")

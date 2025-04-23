@@ -1,0 +1,1 @@
+python3 scripts/src/app_zcu102_debug.py 4 natwork_zcu102_v1.xmodel dataset.pkl

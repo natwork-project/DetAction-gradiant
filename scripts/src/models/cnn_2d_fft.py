@@ -86,6 +86,11 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         # Batch x Features
         self.dense1_finetuned = torch.nn.Linear(features_size, n_classes)
 
+    def postprocess_Linear(self,x):
+        x = x.reshape(1,-1)
+        x = self.dense1_finetuned(x) # Shape: (Batch*num_chunks) x n_classes
+        return x
+
     def forward(self, x):
         # Input Shape de x: Batch x 1 x 2 x N (N > 8192)
         #print(f"Forma de entrada a forward: {x.shape}")
@@ -129,12 +134,12 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         x = self.conv4(x) # Shape: Batch x 16 x 982
         x = self.a4(x)  # Shape: Batch x 16 x 982
 
-        x = self.flatten(x)  # Shape: (Batch*num_chunks) x Features
-
-        x = self.dense1_finetuned(x) # Shape: (Batch*num_chunks) x n_classes
+        #x = self.flatten(x)  # Shape: (Batch*num_chunks) x Features
+        
+        #x = self.dense1_finetuned(x) # Shape: (Batch*num_chunks) x n_classes
 
         return x
-
+    
     def save_hyperparameters(self, path, name="hyperparameters.yaml"):
         file_path = os.path.join(path, name)
         with open(file_path, "w") as file:

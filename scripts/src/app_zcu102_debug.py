@@ -1,0 +1,141 @@
+import torch
+from torch.utils.data import DataLoader
+from preprocess import preprocess_dataset_fft, preprocess_dpu
+from utils.data_loader import get_datasets, SignalDataset, load_files_block, load_input
+from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning 
+from utils.validate import validate_model
+from utils.config import load_config
+from utils.validate import validate_model_FPGA
+from utils.dpu_utils import get_child_subgraph_dpu, prediction_reshape, get_subgraphs, get_dpu_runners, calculate_accuracy, get_index_id_lists
+import threading
+import time
+import sys
+import os
+from loguru import logger
+import numpy as np
+import pdb
+from pathlib import Path
+
+def runDPU(runner: "Runner", imgs, id_list, float_model):
+    inputTensors = runner.get_input_tensors()
+    outputTensors = runner.get_output_tensors()
+    out_tensors = {t.name:np.empty(t.dims, dtype=np.int8, order="C") for t in outputTensors}
+    input_ndim = tuple(inputTensors[0].dims)
+    n_of_images = len(imgs)
+    count = 0
+
+    while count < n_of_images:
+        runSize = input_ndim[0]
+        inputData = [np.empty(input_ndim, dtype=np.int8, order="C")]
+        outputData = [out_tensors[t.name] for t in outputTensors]
+        # input image will be reshaped before feeding the model
+        for j in range(runSize):
+            cyclic_index = (count + j) % n_of_images
+            imageRun = inputData[0]
+            imageRun[j, ...] = imgs[cyclic_index].reshape(input_ndim[1:])
+        # run with batch runSize
+        job_id = runner.execute_async(inputData, outputData)
+        runner.wait(job_id)    
+        output_fixpos = outputTensors[0].get_attr("fix_point")
+        output_scale = 1. / (2**output_fixpos)
+        outputData[0] = prediction_reshape(outputData[0], output_scale)
+        outputData[0] = float_model.postprocess_Linear(outputData[0])
+        outputData[0] = int(torch.argmax(outputData[0], dim=1).cpu())
+        global prediction_list
+        prediction_list[id_list[cyclic_index]] = outputData[0] 
+        count += 1
+
+def main(argv):
+    global threadnum
+    threadnum = int(argv[1])
+    predictions_cpu = []
+    true_labels_cpu = []
+    time_total_cpu = 0
+    time_total_dpu = 0
+    true_labels_dpu = []
+    config = load_config("scripts/src/utils/config/config_zcu102.yml")
+    data_path = config["data_path"]
+    data_path_dir = Path(data_path)
+    data_files = [file for file in data_path_dir.iterdir() if file.is_file() and file.suffix == '.npz']
+    total_inputs_dataset = len(data_files)
+    print(total_inputs_dataset)
+    if total_inputs_dataset % 2 != 0:
+        total_inputs_dataset = total_inputs_dataset - 1 if total_inputs_dataset > 1 else total_inputs_dataset + 1
+    data_files = data_files[:total_inputs_dataset]
+    global prediction_list
+    prediction_list = [None] * total_inputs_dataset
+    index_range = np.zeros(2, dtype=int)
+    remaining_inputs = []
+    remaining_labels = []
+    subgraphs = get_subgraphs(argv[2])
+    all_dpu_runners, input_scale = get_dpu_runners(threadnum, subgraphs)
+    
+    model = CNN_4l_stride_2d_fft_finetuning(
+        input_samples=config["input_samples"],
+        n_classes=config["n_classes"],
+        params=config["model_params"],
+        is_complex=config["is_complex"]
+    ).to(config["device"])
+    model.load_state_dict(torch.load(config["model_save_path"], map_location=torch.device('cpu')))  
+    model.eval()
+
+    for files_block in load_files_block(data_files):
+        val_dataset = []
+        for file_path in files_block:
+            val_dataset.append(load_input(file_path, config))
+        val_dataset = preprocess_dataset_fft(val_dataset, config["device"])
+        time_start = time.time()
+        predictions, true_labels_val = validate_model_FPGA(model, val_dataset, config["classes_list"], config["device"])
+        time_end = time.time()
+        time_total_cpu += time_end - time_start
+
+        predictions_cpu.extend(predictions)
+        true_labels_cpu.extend(true_labels_val)
+        input_dpu_dataset, labels = preprocess_dpu(val_dataset, config["device"], input_scale)
+        if len(input_dpu_dataset) % threadnum != 0:
+            last_idx = (threadnum * len(input_dpu_dataset)//threadnum) -1
+            input_dpu_dataset = input_dpu_dataset[:last_idx]
+            labels = labels[:last_idx]
+        true_labels_dpu.extend(labels)
+        threadAll = []
+        tensor_range = np.zeros(2, dtype=int)
+        for i in range(int(threadnum)):
+            in_q, id_list, index_range, tensor_range = get_index_id_lists(i, input_dpu_dataset, threadnum, index_range, tensor_range)                                                        
+            t1 = threading.Thread(target=runDPU, args=(all_dpu_runners[i], in_q, id_list, model))
+            threadAll.append(t1)
+        time_start = time.time()
+        for x in threadAll:
+            x.start()
+        for x in threadAll:
+            x.join()
+        time_end = time.time()
+        time_total_dpu += time_end - time_start
+    accuracy_cpu = calculate_accuracy(predictions_cpu, true_labels_cpu)
+    total_frames_cpu = len(predictions_cpu)
+    fps_cpu = total_frames_cpu/time_total_cpu
+    del all_dpu_runners
+    total_frames = len(true_labels_dpu)
+    fps_dpu = total_frames/time_total_dpu
+    accuracy_dpu = calculate_accuracy(prediction_list[:total_frames], true_labels_dpu)
+    print(
+        "FPS CPU=%.2f, total frames = %.2f , time total =%.6f seconds"
+        % (fps_cpu, total_frames_cpu, time_total_cpu)
+    )
+    print(
+        "FPS DPU=%.2f, total frames = %.2f , time total =%.6f seconds"
+        % (fps_dpu, total_frames, time_total_dpu)
+    )
+    print(
+        "Accuracy CPU float model=%.2f"
+        % (accuracy_cpu), "%"
+    )
+    print(
+        "Accuracy DPU =%.2f"
+        % (accuracy_dpu), "%"
+    )
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4 and len(sys.argv)!= 5:
+        print("usage : python3 app.py <thread_number> <xmodel_file> <Input_pairs>")
+    else:
+        main(sys.argv)

@@ -1,4 +1,5 @@
 import torch
+import numpy as np
 
 def preprocess_signal_fft(signal, fragment_size=8192):
     """
@@ -28,3 +29,25 @@ def preprocess_signal_fft(signal, fragment_size=8192):
     fragments = signal_real.contiguous().view(batch_size * num_chunks, channels, 1, fragment_size * 2)
     
     return fragments
+
+def preprocess_dataset_fft(dataset, device):
+    fft_dataset = []
+    for i, signal in enumerate(dataset):
+        iq_samples, label = signal["signal"].to(device), signal["label"].to(device)
+        # Preprocesar señales: FFT y dividir en fragmentos
+        fft_samples = preprocess_signal_fft(iq_samples.unsqueeze(1), fragment_size=8192)
+        fft_dataset.append({'signal': fft_samples, 'label': label})
+    return fft_dataset
+
+
+def preprocess_dpu(dataset, device, fix_scale):
+    dpu_dataset = []
+    labels = []
+    for i, signal in enumerate(dataset):
+        iq_samples, _ = signal["signal"].to(device), signal["label"]
+        iq_samples = iq_samples.permute(0,2,3,1)
+        iq_samples = iq_samples.numpy().astype(np.float32)
+        iq_samples *= fix_scale
+        dpu_dataset.append(iq_samples.astype(np.int8))
+        labels.append(int(signal["label"]))
+    return dpu_dataset, labels
