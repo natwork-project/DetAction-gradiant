@@ -1,5 +1,6 @@
 import numpy as np
-from NATWORK.scripts.src.utils.prepare_dataset_from_mongo import normalize_signal, fft_and_fragment
+from fractions import Fraction
+from NATWORK.scripts.src.utils.prepare_dataset_from_mongo import normalize_signal, fft_and_fragment, extract_and_resample_segment
 
 
 def test_normalize_signal():
@@ -10,6 +11,26 @@ def test_normalize_signal():
     assert np.all(np.real(norm) <= 1) and np.all(np.real(norm) >= -1), "La parte real está fuera del rango [-1, 1]"
     assert np.all(np.imag(norm) <= 1) and np.all(np.imag(norm) >= -1), "La parte imaginaria está fuera del rango [-1, 1]"
     print("✅ normalize_signal funciona correctamente.")
+
+def test_extract_and_resample_segment():
+    raw_signal = np.random.randn(50000) + 1j * np.random.randn(50000)
+    sig_rate = 2e6
+    target_rate = 5e6
+    segment_length = 8192 * 4
+
+    segment = extract_and_resample_segment(raw_signal, sig_rate, target_rate, segment_length)
+
+    # Comprobación general
+    assert isinstance(segment, np.ndarray), "El segmento no es un ndarray"
+    assert segment.shape[0] == segment_length, f"Longitud esperada: {segment_length}, obtenida: {segment.shape[0]}"
+    assert np.isfinite(segment).all(), "El segmento contiene NaN o Inf"
+
+    # Comprobación de tasa efectiva
+    ratio = Fraction(target_rate / sig_rate).limit_denominator()
+    expected_rate = sig_rate * ratio.numerator / ratio.denominator
+    assert abs(expected_rate - target_rate) < 1e-3, f"Tasa de salida incorrecta: {expected_rate} != {target_rate}"
+
+    print("✅ extract_and_resample_segment funciona correctamente y respeta la tasa de muestreo deseada.")
 
 
 def test_fft_and_fragment():

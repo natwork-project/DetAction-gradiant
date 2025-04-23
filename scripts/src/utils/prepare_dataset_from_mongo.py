@@ -6,7 +6,13 @@ from pymongo import MongoClient
 from fractions import Fraction
 from scipy.signal import resample_poly
 from typing import List
-from NATWORK.scripts.utils.config import load_config
+from NATWORK.scripts.src.utils.config import load_config
+
+
+def project_path(relative: str) -> str:
+    """Devuelve una ruta completa a partir de PROJECT_ROOT o '.'."""
+    return os.path.join(os.environ.get("PROJECT_ROOT", "."), relative)
+
 
 def normalize_signal(signal: np.ndarray) -> np.ndarray:
     """Normaliza la señal compleja a [-1, 1] en parte real e imaginaria."""
@@ -19,6 +25,7 @@ def normalize_signal(signal: np.ndarray) -> np.ndarray:
     norm_real = 2 * (real - real.min()) / (real.max() - real.min()) - 1
     norm_imag = 2 * (imag - imag.min()) / (imag.max() - imag.min()) - 1
     return (norm_real + 1j * norm_imag).astype(np.complex64)
+
 
 def load_signal_file(path: str, datatype: str) -> np.ndarray:
     print(f"Datatype: {datatype}")
@@ -37,6 +44,30 @@ def load_signal_file(path: str, datatype: str) -> np.ndarray:
         print(f"❌ Error loading {path}: {e}")
         return None
 
+def extract_and_resample_segment(raw: np.ndarray, sig_rate: float, target_rate: float, segment_length: int) -> np.ndarray:
+    """
+    Extrae y remuestrea un segmento de la señal si es necesario.
+
+    Args:
+        raw (np.ndarray): Señal original en dominio del tiempo.
+        sig_rate (float): Frecuencia de muestreo original.
+        target_rate (float): Frecuencia de muestreo objetivo.
+        segment_length (int): Longitud deseada del segmento final.
+
+    Returns:
+        np.ndarray: Segmento remuestreado de longitud segment_length.
+    """
+    resample_ratio = target_rate / sig_rate
+    fraction = Fraction(resample_ratio).limit_denominator()
+    n_resample = int(np.ceil(segment_length / resample_ratio))
+    j = random.randint(0, len(raw) - n_resample)
+    segment = raw[j:j + n_resample]
+
+    if fraction.numerator != 1 or fraction.denominator != 1:
+        segment = resample_poly(segment, up=fraction.numerator, down=fraction.denominator)
+
+    return segment[:segment_length]
+
 def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]:
     """Aplica FFT y divide en fragmentos 2xN (real, imag)."""
     signal_fft = np.fft.fft(signal)
@@ -46,11 +77,13 @@ def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]
         return []
     return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, fragment_size)]
 
+
 def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_per_class: int = 10, train_split: float = 0.8):
-    signal_length = config["input_samples"]
+    # ⚙️ Parámetros extraídos del YAML
+    signal_length = config["input_samples"] * 4
     fragment_size = config["input_samples"]
     sample_rate = 5e6
-    output_path = config["data_path"]
+    output_path = project_path(config["data_path"])  # <- ruta de salida desde config.yaml
 
     os.makedirs(output_path, exist_ok=True)
     random.seed(42)
@@ -78,6 +111,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
 
     train_set, val_set = [], []
     label_to_id = {label: i for i, label in enumerate(class_labels)}
+    print("Enumeración de las clases: " + str(label_to_id))
 
     for label in class_labels:
         entries = signals_by_class[label]
@@ -94,22 +128,16 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
                     sigmf_path = f"/data/db/{sig_id}.sigmf-data"
                     raw = load_signal_file(sigmf_path, datatype=sig["metadata"]["global"]["core:datatype"])
                     if raw is None or len(raw) < signal_length:
+                        print(f"Signal: {sig_id} tiene pocas muestras: {len(raw)}")
                         continue
 
-                    # Resample if needed
-                    resample_ratio = sample_rate / sig_rate
-                    fraction = Fraction(resample_ratio).limit_denominator()
-                    n_resample = int(np.ceil(signal_length / resample_ratio))
-                    j = random.randint(0, len(raw) - n_resample)
-                    segment = raw[j:j + n_resample]
-                    if fraction.numerator != 1 or fraction.denominator != 1:
-                        segment = resample_poly(segment, up=fraction.numerator, down=fraction.denominator)
-                    segment = segment[:signal_length]
+                    # Resampleo si es necesario
+                    segment = extract_and_resample_segment(raw, sig_rate, sample_rate, signal_length)
 
+                    #Para ver la pinta que tiene
                     print(f"🔍 ID {sig_id} - min: {np.min(segment)}, max: {np.max(segment)}, len: {len(segment)}")
                     norm = normalize_signal(segment)
 
-                    # Filtro para NaN o Inf
                     if not np.isfinite(norm).all():
                         print(f"⚠️ Señal con valores no finitos tras normalización: {sig_id}")
                         continue
@@ -126,7 +154,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
                     print(f"❌ Error con señal {sig['_id']}: {e}")
                     continue
 
-    # Guardar datasets
+    # 💾 Guardar .pkl en la ruta especificada
     with open(os.path.join(output_path, "train_dataset.pkl"), "wb") as f:
         pickle.dump(train_set, f)
     with open(os.path.join(output_path, "val_dataset.pkl"), "wb") as f:
@@ -134,7 +162,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
 
     print(f"✅ Guardados {len(train_set)} fragmentos de entrenamiento y {len(val_set)} de validación en '{output_path}'")
 
+
 if __name__ == "__main__":
-    from utils.config import load_config
-    config = load_config("scripts/src/utils/config/config.yaml")
-    prepare_fragment_dataset(config, class_labels=["jamming", "5G"])
+    config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
+    prepare_fragment_dataset(config, class_labels=["5G", "jamming"])
