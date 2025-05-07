@@ -12,6 +12,6 @@ model_params:
   pooling: [2, 2, 2, 2]
 is_complex: true
 data_path: "data/"
-model_save_path: "scripts/results/model.pth"
+model_save_path: "scripts/results/best_model.pth"
 classes_list: ['not_jamming', 'jamming']
 build_dir: "../results/vitis_ai"
