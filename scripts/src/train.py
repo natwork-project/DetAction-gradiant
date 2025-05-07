@@ -11,7 +11,7 @@ from utils.signal_dataset_fft import SignalDatasetFFT
 from utils.config import load_config
 from NATWORK.scripts.src.train_one_epoch import train_one_epoch
 from NATWORK.scripts.src.validate_model import validate_model
-from NATWORK.scripts.src.count_dataset_samples import count_dataset_samples
+from NATWORK.scripts.src.utils.count_dataset_samples import count_dataset_samples
 
 
 def project_path(relative: str) -> str:

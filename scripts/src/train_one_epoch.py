@@ -1,9 +1,9 @@
 import torch
 from torch.utils.data import DataLoader
 from NATWORK.scripts.src.models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
-from preprocess import preprocess_signal_fft
-from utils.data_loader import SignalDataset
-from utils.config import load_config
+#from preprocess import preprocess_signal_fft
+#from utils.data_loader import SignalDataset
+#from utils.config import load_config
 
 def train_one_epoch(model, train_loader, optimizer, loss_fn, device):
     """
@@ -24,7 +24,7 @@ def train_one_epoch(model, train_loader, optimizer, loss_fn, device):
         optimizer.zero_grad()
         outputs = model.forward(signals)
 
-        num_chunks = signals.shape[0] // labels.shape[0]
+        #num_chunks = signals.shape[0] // labels.shape[0]
         #labels = labels.repeat_interleave(num_chunks)
 
         loss = loss_fn(outputs, labels)

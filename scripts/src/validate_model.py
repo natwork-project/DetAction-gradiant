@@ -1,6 +1,7 @@
 import torch
-from preprocess import preprocess_signal_fft
+from NATWORK.scripts.src.utils.preprocess import preprocess_signal_fft
 from sklearn.metrics import f1_score, confusion_matrix
+from NATWORK.scripts.src.utils.compute_conv_output_size import compute_conv_output_size
 
 def validate_model(model, val_loader, loss_fn, device):
     """

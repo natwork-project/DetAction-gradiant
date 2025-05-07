@@ -1,7 +1,7 @@
 Dataset Summary
 ---------------------------
 Entrenamiento:
-Counter({1: 160000, 0: 160000})
+Counter({0: 32, 1: 32})
 
-Validación:
-Counter({1: 40000, 0: 40000})
+ValidaciÃ³n:
+Counter({0: 8, 1: 8})

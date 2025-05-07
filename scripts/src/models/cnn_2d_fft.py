@@ -3,8 +3,9 @@ import math
 import numpy as np
 import torch
 import yaml
-from fromSLISE.base import Model
-from fromSLISE.flatten import Flatten
+from NATWORK.scripts.src.fromSLISE.base import Model
+from NATWORK.scripts.src.fromSLISE.flatten import Flatten
+from NATWORK.scripts.src.utils.compute_conv_output_size import compute_conv_output_size
 
 class CNN_4l_stride_2d_fft_finetuning(Model):
     """
@@ -19,9 +20,8 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         
         kernel = params['kernels']
         kernel = kernel*self.num_layers if len(kernel)==1 else kernel
-        padding = (np.array(kernel)-1) / 2
-        padding = [int(x) for x in padding]
-        padding = np.zeros(4)
+        padding = [(k - 1) // 2 for k in kernel] # ✅ padding "same"
+        #padding = np.zeros(4)
         stride = params['stride']
         stride = stride*self.num_layers if len(stride)==1 else stride
         n_channels = params['channels']
@@ -30,13 +30,13 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         self.IQ = 2 if is_complex else 1
 
         
-        self.hyperparams_dict = {}
-        self.hyperparams_dict['name'] = "CNN_4l_stride_1d_fft"
-        self.hyperparams_dict['input_samples'] = input_samples
-        self.hyperparams_dict['n_classes'] = n_classes
-        self.hyperparams_dict['params'] = params
-        self.hyperparams_dict['is_complex'] = is_complex
-        
+        self.hyperparams_dict = {
+            'name': "CNN_4l_stride_2d_fft",
+            'input_samples': input_samples,
+            'n_classes': n_classes,
+            'params': params,
+            'is_complex': is_complex
+        }
 
         # Batch x IQ x input_samples
         self.conv1 = torch.nn.Conv2d(
@@ -44,6 +44,7 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
             out_channels=n_channels[0],
             kernel_size=(1, kernel[0]),
             stride=(1, stride[0]),
+            padding=(0, padding[0]),
             bias=True,
         )
         self.a1 = torch.nn.ReLU()
@@ -53,6 +54,7 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
             out_channels=n_channels[1],
             kernel_size=(1, kernel[1]),
             stride=(1, stride[1]),
+            padding=(0, padding[1]),
             bias=True,
         )
         self.a2 = torch.nn.ReLU()
@@ -62,6 +64,7 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
             out_channels=n_channels[2],
             kernel_size=(1, kernel[2]),
             stride=(1, stride[2]),
+            padding=(0, padding[2]),
             bias=True,
         )
         self.a3 = torch.nn.ReLU()
@@ -71,6 +74,7 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
             out_channels=n_channels[3],
             kernel_size=(1, kernel[3]),
             stride=(1, stride[3]),
+            padding=(0, padding[3]),
             bias=True,
         )
         self.a4 = torch.nn.ReLU()
@@ -78,13 +82,23 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         # Flatten the input layer down to 1-d
         self.flatten = Flatten()
 
-        output_samples = input_samples * self.IQ
-        for i in range(self.num_layers ):
-            output_samples = math.floor( (output_samples + padding[i] * 2 - (kernel[i] - 1) - 1) / (stride[i])  + 1)
-        
-        features_size = output_samples * n_channels[-1]
-        # Batch x Features
+        # Calculamos correctamente el tamaño de salida después de todas las convoluciones
+        # solo en el eje "width" (N), ya que el eje "height" (IQ=2) no cambia
+        output_width = compute_conv_output_size(
+            input_size=input_samples,              # 8192
+            kernel_sizes=kernel,                   # [3, 3, 3, 3]
+            strides=stride,                        # [1, 2, 2, 2]
+            paddings=padding         
+        )
+
+        # La altura (eje vertical de la convolución) sigue siendo IQ=2
+        output_height = self.IQ
+
+        # El tamaño total de entrada para Linear es: ancho × alto × canales
+        features_size = output_width * output_height * n_channels[-1]
+
         self.dense1_finetuned = torch.nn.Linear(features_size, n_classes)
+
 
     def forward(self, x):
         # Input Shape de x: Batch x 1 x 2 x N (N > 8192)
@@ -116,22 +130,29 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         # x = fft_view_real.reshape(a[0] ,a[1], a[2]*a[3])  # Shape (real numbers): Batch x 1 x 16384
         
         #print(f"Forma de entrada a conv1: {x.shape}")
+        print("🔹 Entrada:", x.shape)
 
         x = self.conv1(x) # Shape: Batch x 4 x 4033
-        x = self.a1(x)  # Shape: Batch x 4 x 4033
+        x = self.a1(x) # Shape: Batch x 4 x 4033
+        print("🔹 Después de conv1:", x.shape)
 
         x = self.conv2(x) # Shape: Batch x 8 x 1985
         x = self.a2(x) # Shape: Batch x 8 x 1985
+        print("🔹 Después de conv2:", x.shape)
 
-        x = self.conv3(x)  # Shape: Batch x 12 x 985
-        x = self.a3(x)  # Shape: Batch x 12 x 985
+        x = self.conv3(x) # Shape: Batch x 12 x 985
+        x = self.a3(x) # Shape: Batch x 12 x 985
+        print("🔹 Después de conv3:", x.shape)
 
         x = self.conv4(x) # Shape: Batch x 16 x 982
-        x = self.a4(x)  # Shape: Batch x 16 x 982
+        x = self.a4(x) # Shape: Batch x 16 x 982
+        print("🔹 Después de conv4:", x.shape)
 
-        x = self.flatten(x)  # Shape: (Batch*num_chunks) x Features
+        x = self.flatten(x) # Shape: (Batch*num_chunks) x Features
+        print("🔹 Después de flatten:", x.shape)
 
-        x = self.dense1_finetuned(x) # Shape: (Batch*num_chunks) x n_classes
+        x = self.dense1_finetuned(x)
+        print("🔹 Después de linear:", x.shape) # Shape: (Batch*num_chunks) x n_classes
 
         return x
 
