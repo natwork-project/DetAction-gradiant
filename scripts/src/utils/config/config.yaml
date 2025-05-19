@@ -19,3 +19,7 @@ data_path: "NATWORK/data"
 results_path: "NATWORK/scripts/results"
 images_path: "NATWORK/Images"
 
+#Debug:
+generate_spectrograms: true
+
+

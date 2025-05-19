@@ -7,6 +7,8 @@ from fractions import Fraction
 from scipy.signal import resample_poly
 from typing import List
 from NATWORK.scripts.src.utils.config import load_config
+from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrogram
+from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrum
 
 
 def project_path(relative: str) -> str:
@@ -68,6 +70,33 @@ def extract_and_resample_segment(raw: np.ndarray, sig_rate: float, target_rate: 
 
     return segment[:segment_length]
 
+def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float, output_length: int) -> np.ndarray:
+    """
+    Remuestrea toda la señal y recorta o rellena hasta longitud deseada.
+
+    Args:
+        raw (np.ndarray): Señal original en dominio del tiempo.
+        sig_rate (float): Frecuencia de muestreo original.
+        target_rate (float): Frecuencia de muestreo objetivo.
+        output_length (int): Longitud deseada tras remuestreo.
+
+    Returns:
+        np.ndarray: Señal remuestreada y recortada/padded a `output_length`.
+    """
+    resample_ratio = target_rate / sig_rate
+    fraction = Fraction(resample_ratio).limit_denominator()
+    resampled = resample_poly(raw, up=fraction.numerator, down=fraction.denominator)
+
+    # Ajustar longitud al tamaño esperado
+    if len(resampled) >= output_length:
+        return resampled[:output_length]
+    else:
+        # Rellenar con ceros si falta
+        padded = np.zeros(output_length, dtype=raw.dtype)
+        padded[:len(resampled)] = resampled
+        return padded
+
+
 def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]:
     """Aplica FFT y divide en fragmentos 2xN (real, imag)."""
     signal_fft = np.fft.fft(signal)
@@ -82,7 +111,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
     # ⚙️ Parámetros extraídos del YAML
     signal_length = config["input_samples"] * 4
     fragment_size = config["input_samples"]
-    sample_rate = 5e6
+    sample_rate = 40e6
     output_path = project_path(config["data_path"])  # <- ruta de salida desde config.yaml
 
     os.makedirs(output_path, exist_ok=True)
@@ -127,15 +156,29 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
                     sig_rate = float(sig["metadata"]["global"]["core:sample_rate"])
                     sigmf_path = f"/data/db/{sig_id}.sigmf-data"
                     raw = load_signal_file(sigmf_path, datatype=sig["metadata"]["global"]["core:datatype"])
+                    
+                    #Para ver la pinta que tiene
+                    print(f"🔍{label} - ID {sig_id} - min: {np.min(raw)}, max: {np.max(raw)}, len: {len(raw)}, rate: {sig_rate}")
                     if raw is None or len(raw) < signal_length:
                         print(f"Signal: {sig_id} tiene pocas muestras: {len(raw)}")
                         continue
 
-                    # Resampleo si es necesario
-                    segment = extract_and_resample_segment(raw, sig_rate, sample_rate, signal_length)
+                    # Espectrograma original (sin normalizar, sin resamplear)
+                    if config.get("generate_spectrograms", False):
+                        plot_spectrum(raw, sig_rate, f"Original ({label})", str(sig_id), config["images_path"])
+                        plot_spectrogram(raw, sig_rate, f"Original ({label})", str(sig_id), config["images_path"])
 
+
+                    # Resampleo si es necesario (pilla un trozo de la señal en tiempo, si el jamming no lo cubre todo, puede estar cogiendo sin jamming, pero te aseguras el número de fragmentos por señal de Mongo)
+                    segment = resample_full_signal(raw, sig_rate, sample_rate, len(raw)) #DEBUGGGGGG el len(raw), debería ser signal_length
                     #Para ver la pinta que tiene
-                    print(f"🔍 ID {sig_id} - min: {np.min(segment)}, max: {np.max(segment)}, len: {len(segment)}")
+                    print(f"🔍 {label} Resampled - ID {sig_id} - min: {np.min(segment)}, max: {np.max(segment)}, len: {len(segment)}, rate: {sample_rate}")
+
+                    # Espectrograma tras resampleo
+                    if config.get("generate_spectrograms", False):
+                        plot_spectrum(segment, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
+                        plot_spectrogram(segment, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
+
                     norm = normalize_signal(segment)
 
                     if not np.isfinite(norm).all():
@@ -149,6 +192,14 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
                             "signal": frag,
                             "label": label_to_id[label]
                         })
+                        
+                    # Espectrograma(s) de fragmentos (solo los 3 primeros para no saturar disco)
+                    if config.get("generate_spectrograms", False):
+                        for idx, frag in enumerate(fragments[:3]):
+                            fft_complex = frag[0] + 1j * frag[1]  # reconstrucción espectral
+                            signal_recon = np.fft.ifft(fft_complex)
+                            plot_spectrum(signal_recon, sample_rate, f"Fragmento ({label})", str(sig_id), config["images_path"], fragment_idx=idx)
+                            plot_spectrogram(signal_recon, sample_rate, f"Fragmento ({label})", str(sig_id), config["images_path"], fragment_idx=idx)
 
                 except Exception as e:
                     print(f"❌ Error con señal {sig['_id']}: {e}")
@@ -165,4 +216,4 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
 
 if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
-    prepare_fragment_dataset(config, class_labels=["5G", "jamming"])
+    prepare_fragment_dataset(config, class_labels=["5G", "jamming"], num_signals_per_class=1)
