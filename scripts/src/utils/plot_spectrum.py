@@ -3,11 +3,13 @@ import matplotlib.pyplot as plt
 from scipy.signal import spectrogram
 import numpy as np
 
-def plot_spectrum(signal: np.ndarray, sample_rate: float, title: str, signal_id: str, output_dir: str, fragment_idx: int = None):
+def plot_spectrum(signal: np.ndarray, sample_rate: float, title: str, signal_id: str, output_dir: str, fragment_idx: int = None, shift = False):
     """
     Guarda el espectro en dB de una señal compleja.
     """
-    spectrum = np.fft.fftshift(np.fft.fft(signal))
+    spectrum = np.fft.fft(signal)
+    if shift:
+        spectrum = np.fft.fftshift(spectrum)
     freqs = np.fft.fftshift(np.fft.fftfreq(len(signal), d=1/sample_rate))
     magnitude = 20 * np.log10(np.abs(spectrum) + 1e-10)
 
