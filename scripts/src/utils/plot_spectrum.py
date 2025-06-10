@@ -8,9 +8,11 @@ def plot_spectrum(signal: np.ndarray, sample_rate: float, title: str, signal_id:
     Guarda el espectro en dB de una señal compleja.
     """
     spectrum = np.fft.fft(signal)
+    freqs = np.fft.fftfreq(len(signal), d=1/sample_rate)
+    print(freqs)
     if shift:
         spectrum = np.fft.fftshift(spectrum)
-    freqs = np.fft.fftshift(np.fft.fftfreq(len(signal), d=1/sample_rate))
+    
     magnitude = 20 * np.log10(np.abs(spectrum) + 1e-10)
 
     plt.figure(figsize=(10, 4))
@@ -45,7 +47,7 @@ def plot_spectrogram(signal: np.ndarray, sample_rate: float, title_suffix: str, 
     f, t, Sxx = spectrogram(np.real(signal), fs=sample_rate, nperseg=1024)
 
     title = f"{title_suffix} - ID {sig_id}"
-    filename = f"{sig_id}_{title_suffix.lower()}"
+    filename = f"spectrogram_{sig_id}_{title_suffix.lower()}"
     if fragment_idx is not None:
         title += f" - Fragmento {fragment_idx}"
         filename += f"_frag{fragment_idx}"

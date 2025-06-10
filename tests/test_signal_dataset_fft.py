@@ -46,9 +46,10 @@ def test_real_datasets_from_config():
 
     config = load_config(project_path("NATWORK/scripts/src/utils/config/config.yaml"))
     data_path = project_path(config["data_path"])
+    num_signals_per_class = config["num_signals_per_class"]
 
     for split in ["train", "val"]:
-        pkl_path = os.path.join(data_path, f"{split}_dataset.pkl")
+        pkl_path = os.path.join(data_path, f"{split}_dataset_{num_signals_per_class}_per_class.pkl")
         assert os.path.isfile(pkl_path), f"No se encontró el dataset {split}: {pkl_path}"
 
         dataset = SignalDatasetFFT(pkl_path)

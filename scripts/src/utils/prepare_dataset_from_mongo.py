@@ -1,3 +1,6 @@
+import time
+import sys
+from contextlib import redirect_stdout
 import os
 import random
 import numpy as np
@@ -107,8 +110,9 @@ def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]
     return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, fragment_size)]
 
 
-def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_per_class: int = 10, train_split: float = 0.8):
+def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.8):
     # ⚙️ Parámetros extraídos del YAML
+    num_signals_per_class = config["num_signals_per_class"]
     signal_length = config["input_samples"] * 4
     fragment_size = config["input_samples"]
     sample_rate = 40e6
@@ -137,13 +141,14 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
         label = sig["metadata"]["annotations"][0]["core:label"]
         if label in class_labels:
             signals_by_class[label].append(sig)
-
+    
     train_set, val_set = [], []
     label_to_id = {label: i for i, label in enumerate(class_labels)}
     print("Enumeración de las clases: " + str(label_to_id))
 
     for label in class_labels:
         entries = signals_by_class[label]
+        print(f"🚨 Señales de {label} disponibles en total: {len(entries)}")
         selected = random.sample(entries, min(len(entries), num_signals_per_class))
         train_len = int(len(selected) * train_split)
         train_ids = selected[:train_len]
@@ -170,9 +175,9 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
 
 
                     # Resampleo si es necesario (pilla un trozo de la señal en tiempo, si el jamming no lo cubre todo, puede estar cogiendo sin jamming, pero te aseguras el número de fragmentos por señal de Mongo)
-                    segment = resample_full_signal(raw, sig_rate, sample_rate, len(raw)) #DEBUGGGGGG el len(raw), debería ser signal_length
-                    #Para ver la pinta que tiene
-                    print(f"🔍 {label} Resampled - ID {sig_id} - min: {np.min(segment)}, max: {np.max(segment)}, len: {len(segment)}, rate: {sample_rate}")
+                    segment = resample_full_signal(raw, sig_rate, sample_rate, signal_length) #DEBUG el len(raw), debería ser signal_length
+                    #DEBUG Para ver la pinta que tiene
+                    #print(f"🔍 {label} Resampled - ID {sig_id} - min: {np.min(segment)}, max: {np.max(segment)}, len: {len(segment)}, rate: {sample_rate}")
 
                     # Espectrograma tras resampleo
                     if config.get("generate_spectrograms", False):
@@ -206,9 +211,9 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
                     continue
 
     # 💾 Guardar .pkl en la ruta especificada
-    with open(os.path.join(output_path, "train_dataset.pkl"), "wb") as f:
+    with open(os.path.join(output_path, f"train_dataset_{num_signals_per_class}_per_class.pkl"), "wb") as f:
         pickle.dump(train_set, f)
-    with open(os.path.join(output_path, "val_dataset.pkl"), "wb") as f:
+    with open(os.path.join(output_path, f"val_dataset_{num_signals_per_class}_per_class.pkl"), "wb") as f:
         pickle.dump(val_set, f)
 
     print(f"✅ Guardados {len(train_set)} fragmentos de entrenamiento y {len(val_set)} de validación en '{output_path}'")
@@ -216,4 +221,11 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], num_signals_
 
 if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
-    prepare_fragment_dataset(config, class_labels=["5G", "jamming"], num_signals_per_class=1)
+    log_path = os.path.join(project_path(config["data_path"]), f"generate_dataset_{num_signals_per_class}_per_class.log")
+
+    start_time = time.time()
+    with open(log_path, "w") as f:
+        with redirect_stdout(f):
+            prepare_fragment_dataset(config, class_labels=["5G", "jamming"])
+            duration = time.time() - start_time
+            print(f"\n🕒 Tiempo total de ejecución: {duration:.2f} segundos")

@@ -44,10 +44,11 @@ if __name__ == "__main__":
 
     # Cargar configuración
     config = load_config(project_path("NATWORK/scripts/src/utils/config/config.yaml"))
+    num_signals_per_class = config["num_signals_per_class"]
     data_path = project_path(config["data_path"])
 
     ### ----------- TRAIN DATASET ----------- ###
-    train_path = os.path.join(data_path, "train_dataset.pkl")
+    train_path = os.path.join(data_path, f"train_dataset_{num_signals_per_class}_per_class.pkl")
     train_dataset = SignalDatasetFFT(train_path)
 
     print(f"✅ Train dataset cargado con {len(train_dataset)} muestras")
@@ -67,7 +68,7 @@ if __name__ == "__main__":
     print(f" - Labels: {first_train_batch['label'].tolist()}")
 
     ### ----------- VAL DATASET ----------- ###
-    val_path = os.path.join(data_path, "val_dataset.pkl")
+    val_path = os.path.join(data_path, f"val_dataset_{num_signals_per_class}_per_class.pkl")
     val_dataset = SignalDatasetFFT(val_path)
 
     print(f"\n✅ Validation dataset cargado con {len(val_dataset)} muestras")

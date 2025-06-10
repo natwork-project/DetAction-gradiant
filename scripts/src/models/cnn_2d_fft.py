@@ -25,8 +25,8 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         stride = params['stride']
         stride = stride*self.num_layers if len(stride)==1 else stride
         n_channels = params['channels']
-        dense_size = params['dense']
-        pooling_kernel = params['pooling']
+        #dense_size = params['dense']
+        #pooling_kernel = params['pooling']
         self.IQ = 2 if is_complex else 1
 
         
@@ -129,30 +129,29 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         # print(f"Forma tras FFT_view_real: {fft_view_real.shape}")
         # x = fft_view_real.reshape(a[0] ,a[1], a[2]*a[3])  # Shape (real numbers): Batch x 1 x 16384
         
-        #print(f"Forma de entrada a conv1: {x.shape}")
-        print("🔹 Entrada:", x.shape)
+        #print("🔹 Entrada:", x.shape)
 
         x = self.conv1(x) # Shape: Batch x 4 x 4033
         x = self.a1(x) # Shape: Batch x 4 x 4033
-        print("🔹 Después de conv1:", x.shape)
+        #print("🔹 Después de conv1:", x.shape)
 
         x = self.conv2(x) # Shape: Batch x 8 x 1985
         x = self.a2(x) # Shape: Batch x 8 x 1985
-        print("🔹 Después de conv2:", x.shape)
+        #print("🔹 Después de conv2:", x.shape)
 
         x = self.conv3(x) # Shape: Batch x 12 x 985
         x = self.a3(x) # Shape: Batch x 12 x 985
-        print("🔹 Después de conv3:", x.shape)
+        #print("🔹 Después de conv3:", x.shape)
 
         x = self.conv4(x) # Shape: Batch x 16 x 982
         x = self.a4(x) # Shape: Batch x 16 x 982
-        print("🔹 Después de conv4:", x.shape)
+        #print("🔹 Después de conv4:", x.shape)
 
         x = self.flatten(x) # Shape: (Batch*num_chunks) x Features
-        print("🔹 Después de flatten:", x.shape)
+        #print("🔹 Después de flatten:", x.shape)
 
         x = self.dense1_finetuned(x)
-        print("🔹 Después de linear:", x.shape) # Shape: (Batch*num_chunks) x n_classes
+        #print("🔹 Después de linear:", x.shape) # Shape: (Batch*num_chunks) x n_classes
 
         return x
 

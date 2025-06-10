@@ -18,6 +18,17 @@ def project_path(relative: str) -> str:
     """Devuelve la ruta absoluta basada en PROJECT_ROOT o el directorio actual."""
     return os.path.join(os.environ.get("PROJECT_ROOT", "."), relative)
 
+def get_device(cpu_preference):
+    if cpu_preference == "cpu":
+        print("\n🔧 Forzando uso de CPU")
+        return torch.device("cpu")
+    elif torch.cuda.is_available():
+        print(f"\n⚡ GPU disponible: {torch.cuda.get_device_name(0)}")
+        return torch.device("cuda")
+    else:
+        print("\n⚠️ GPU no disponible, usando CPU")
+        return torch.device("cpu")
+
 
 def plot_metrics(history, images_path):
     """Genera y guarda las gráficas de métricas de entrenamiento."""
@@ -75,6 +86,8 @@ def run():
         data_path = project_path(config["data_path"])
         results_path = project_path(config["results_path"])
         images_path = project_path(config["images_path"])
+        num_signals_per_class = config["num_signals_per_class"]
+        device = get_device(config["device"])
 
         # Cargar modelo CNN
         model = CNN_4l_stride_2d_fft_finetuning(
@@ -82,11 +95,11 @@ def run():
             n_classes=config["n_classes"],
             params=config["model_params"],
             is_complex=config["is_complex"]
-        ).to(config["device"])
+        ).to(device)
 
         # Cargar datasets preprocesados
-        train_dataset = SignalDatasetFFT(f"{data_path}/train_dataset.pkl")
-        val_dataset = SignalDatasetFFT(f"{data_path}/val_dataset.pkl")
+        train_dataset = SignalDatasetFFT(f"{data_path}/train_dataset_{num_signals_per_class}_per_class.pkl")
+        val_dataset = SignalDatasetFFT(f"{data_path}/val_dataset_{num_signals_per_class}_per_class.pkl")
 
         # Estadísticas y distribución de clases
         dataset_summary_path = f"{results_path}/dataset_summary.txt"
@@ -109,8 +122,8 @@ def run():
 
         # Entrenamiento por épocas
         for epoch in range(config["epochs"]):
-            train_loss, train_accuracy = train_one_epoch(model, train_loader, optimizer, loss_fn, config["device"])
-            val_loss, val_accuracy, val_f1, cm = validate_model(model, val_loader, loss_fn, config["device"])
+            train_loss, train_accuracy = train_one_epoch(model, train_loader, optimizer, loss_fn, device)
+            val_loss, val_accuracy, val_f1, cm = validate_model(model, val_loader, loss_fn, device)
 
             # Almacenar métricas
             history["train_loss"].append(train_loss)

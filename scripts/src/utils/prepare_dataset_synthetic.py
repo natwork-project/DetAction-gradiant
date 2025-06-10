@@ -59,8 +59,9 @@ def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]
     return [real_imag[:, i:i + fragment_size] for i in range(0, real_imag.shape[1] - fragment_size + 1, fragment_size)]
 
 # 🧠 Generador principal del dataset sintético
-def prepare_synthetic_dataset(config: dict, class_labels: List[str], num_signals_per_class: int = 10, train_split: float = 0.8):
+def prepare_synthetic_dataset(config: dict, class_labels: List[str], train_split: float = 0.8):
     fs = config.get("sample_rate", 40e6)
+    num_signals_per_class = config["num_signals_per_class"]
     signal_length = config["input_samples"] * 4
     fragment_size = config["input_samples"]
     duration = signal_length / fs
@@ -76,7 +77,7 @@ def prepare_synthetic_dataset(config: dict, class_labels: List[str], num_signals
         for i in range(num_signals_per_class):
             # ⚙️ Generar señal según clase
             if label == "jamming":
-                signal = generate_chirp(fs, duration, f_center=0, bw=5e6, shape="linear", snr_db=10)
+                signal = generate_chirp(fs, duration, f_center=5e6, bw=5e6, shape="linear", snr_db=10)
             elif label == "Noise":
                 signal = generate_white_noise(fs, duration, power=1.0)
             else:
@@ -108,9 +109,9 @@ def prepare_synthetic_dataset(config: dict, class_labels: List[str], num_signals
                     plot_spectrum(recon, fs/len(fragments), f"Sintético - {label} Fragmento", f"{label}_{i}", config["images_path"]+"/Synthetic", fragment_idx=idx)
                     plot_spectrogram(recon, fs/len(fragments), f"Sintético - {label} Fragmento", f"{label}_{i}", config["images_path"]+"/Synthetic", fragment_idx=idx)
 
-    with open(os.path.join(output_path, "train_dataset_synt.pkl"), "wb") as f:
+    with open(os.path.join(output_path, f"synt_train_dataset_{num_signals_per_class}_per_class.pkl"), "wb") as f:
         pickle.dump(train_set, f)
-    with open(os.path.join(output_path, "val_dataset_synt.pkl"), "wb") as f:
+    with open(os.path.join(output_path, f"synt_val_dataset_{num_signals_per_class}_per_class.pkl"), "wb") as f:
         pickle.dump(val_set, f)
 
     print(f"✅ Guardados {len(train_set)} fragmentos de entrenamiento y {len(val_set)} de validación en '{output_path}'")
@@ -118,4 +119,4 @@ def prepare_synthetic_dataset(config: dict, class_labels: List[str], num_signals
 # 🚀 Punto de entrada del script
 if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml")
-    prepare_synthetic_dataset(config, class_labels=["Noise", "jamming"], num_signals_per_class=1)
+    prepare_synthetic_dataset(config, class_labels=["Noise", "jamming"])

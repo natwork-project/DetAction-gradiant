@@ -1,16 +1,18 @@
 device: "cuda"
 input_samples: 8192
 n_classes: 2
-batch_size: 128
-epochs: 2
+batch_size: 32
+epochs: 30
 learning_rate: 0.001
+
+num_signals_per_class: 60
 
 model_params:
   kernels: [3, 3, 3, 3]
   stride: [1, 2, 2, 2]
   channels: [16, 32, 64, 128]
-  dense: 256
-  pooling: [2, 2, 2, 2]
+  #dense: 256
+  #pooling: [2, 2, 2, 2]
 
 is_complex: true
 
@@ -20,6 +22,6 @@ results_path: "NATWORK/scripts/results"
 images_path: "NATWORK/Images"
 
 #Debug:
-generate_spectrograms: true
+generate_spectrograms: false
 
 
