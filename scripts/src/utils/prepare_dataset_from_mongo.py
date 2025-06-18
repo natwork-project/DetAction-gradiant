@@ -113,7 +113,7 @@ def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]
 def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.8):
     # ⚙️ Parámetros extraídos del YAML
     num_signals_per_class = config["num_signals_per_class"]
-    signal_length = config["input_samples"] * 4
+    signal_length = config["input_samples"] * 10
     fragment_size = config["input_samples"]
     sample_rate = 40e6
     output_path = project_path(config["data_path"])  # <- ruta de salida desde config.yaml

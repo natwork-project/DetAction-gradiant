@@ -36,15 +36,15 @@ def generate_chirp(fs: float, duration: float, f_center: float, bw: float, shape
         raise ValueError(f"Forma de barrido no soportada: {shape}")
 
     # Convertir a señal compleja (solo fase I/Q artificial)
-    signal_complex = signal * np.exp(1j * 2 * np.pi * f_center * t)
+    #signal_complex = signal * np.exp(1j * 2 * np.pi * f_center * t)
 
     # Añadir ruido según SNR
-    signal_power = np.mean(np.abs(signal_complex) ** 2)
+    signal_power = np.mean(np.abs(signal) ** 2)
     snr_linear = 10 ** (snr_db / 10)
     noise_power = signal_power / snr_linear
     noise = np.sqrt(noise_power / 2) * (np.random.randn(len(t)) + 1j * np.random.randn(len(t)))
 
-    return signal_complex + noise
+    return signal + noise
 
 # 📶 Generador de ruido blanco complejo para clase "5G"
 def generate_white_noise(fs: float, duration: float, power: float = 1.0) -> np.ndarray:
@@ -62,12 +62,13 @@ def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]
 def prepare_synthetic_dataset(config: dict, class_labels: List[str], train_split: float = 0.8):
     fs = config.get("sample_rate", 40e6)
     num_signals_per_class = config["num_signals_per_class"]
-    signal_length = config["input_samples"] * 4
+    signal_length = config["input_samples"] * 10
     fragment_size = config["input_samples"]
     duration = signal_length / fs
     output_path = project_path(config["data_path"])
 
     os.makedirs(output_path, exist_ok=True)
+    #SEED
     random.seed(42)
 
     train_set, val_set = [], []

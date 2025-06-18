@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-
+import time
+import sys
 import torch
 import mlflow
 import os
@@ -12,7 +13,6 @@ from utils.config import load_config
 from NATWORK.scripts.src.train_one_epoch import train_one_epoch
 from NATWORK.scripts.src.validate_model import validate_model
 from NATWORK.scripts.src.utils.count_dataset_samples import count_dataset_samples
-
 
 def project_path(relative: str) -> str:
     """Devuelve la ruta absoluta basada en PROJECT_ROOT o el directorio actual."""
@@ -28,7 +28,6 @@ def get_device(cpu_preference):
     else:
         print("\n⚠️ GPU no disponible, usando CPU")
         return torch.device("cpu")
-
 
 def plot_metrics(history, images_path):
     """Genera y guarda las gráficas de métricas de entrenamiento."""
@@ -71,6 +70,20 @@ def plot_metrics(history, images_path):
 
 
 def run():
+
+    start_time = time.time()
+
+    # Cargar configuración y rutas
+    config = load_config(project_path("NATWORK/scripts/src/utils/config/config.yaml"))
+    data_path = project_path(config["data_path"])
+    results_path = project_path(config["results_path"])
+    images_path = project_path(config["images_path"])
+    num_signals_per_class = config["num_signals_per_class"]
+    device = get_device(config["device"])
+    input_samples = config["input_samples"]
+    epochs = config["epochs"]
+    batch_size = config["batch_size"]
+
     # Inicializa MLflow
     mlflow.set_tracking_uri("http://mlflow_COM:5000")
     mlflow.set_experiment("COM_NATWORK_PR_01531_DetAction_T5_3")
@@ -80,18 +93,11 @@ def run():
 
     with mlflow.start_run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
-
-        # Cargar configuración y rutas
-        config = load_config(project_path("NATWORK/scripts/src/utils/config/config.yaml"))
-        data_path = project_path(config["data_path"])
-        results_path = project_path(config["results_path"])
-        images_path = project_path(config["images_path"])
-        num_signals_per_class = config["num_signals_per_class"]
-        device = get_device(config["device"])
+        mlflow.set_tag("mlflow.runName", f"{input_samples}_per_class_{batch_size}_batch_{epochs}_epochs_{mlflow.active_run().info.run_id}")
 
         # Cargar modelo CNN
         model = CNN_4l_stride_2d_fft_finetuning(
-            input_samples=config["input_samples"],
+            input_samples=input_samples,
             n_classes=config["n_classes"],
             params=config["model_params"],
             is_complex=config["is_complex"]
@@ -107,8 +113,8 @@ def run():
         mlflow.log_artifact(dataset_summary_path)
 
         # DataLoaders
-        train_loader = DataLoader(train_dataset, batch_size=config["batch_size"], shuffle=True)
-        val_loader = DataLoader(val_dataset, batch_size=config["batch_size"], shuffle=False)
+        train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
+        val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
         # Optimizador y pérdida
         optimizer = torch.optim.SGD(model.parameters(), lr=config["learning_rate"])
@@ -163,6 +169,8 @@ def run():
         mlflow.log_artifact(last_model_path)
 
         print("✅ Entrenamiento completado. Revisa MLflow para métricas y modelos.")
+        duration = time.time() - start_time
+        print(f"\n🕒 Tiempo total de ejecución: {duration:.2f} segundos")
 
 
 if __name__ == "__main__":
