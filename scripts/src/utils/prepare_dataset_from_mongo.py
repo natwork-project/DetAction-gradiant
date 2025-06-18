@@ -113,9 +113,9 @@ def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]
 def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.8):
     # ⚙️ Parámetros extraídos del YAML
     num_signals_per_class = config["num_signals_per_class"]
-    signal_length = config["input_samples"] * 10
+    signal_length = config["input_samples"] * config["fragments_per_signal"]
     fragment_size = config["input_samples"]
-    sample_rate = 40e6
+    sample_rate = config["sample_rate"]
     output_path = project_path(config["data_path"])  # <- ruta de salida desde config.yaml
 
     os.makedirs(output_path, exist_ok=True)
@@ -221,7 +221,8 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
 
 if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
-    log_path = os.path.join(project_path(config["data_path"]), f"generate_dataset_{num_signals_per_class}_per_class.log")
+    num_signals_per_class = config["num_signals_per_class"]
+    log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_{num_signals_per_class}_per_class.log")
 
     start_time = time.time()
     with open(log_path, "w") as f:
