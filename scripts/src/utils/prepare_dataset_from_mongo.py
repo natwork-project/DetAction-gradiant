@@ -12,6 +12,7 @@ from typing import List
 from NATWORK.scripts.src.utils.config import load_config
 from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrogram
 from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrum
+from NATWORK.scripts.src.utils.mongo_utils import print_comments_by_label
 
 
 def project_path(relative: str) -> str:
@@ -132,16 +133,32 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
         "metadata.global.core:datatype": 1
     }
 
-    query = {"metadata.annotations.core:label": {"$in": class_labels}}
-    signals = list(collection.find(query, select_fields))
-    print(f"🔎 {len(signals)} señales totales para clases: {class_labels}")
+    filter_combined = config.get("filter_by_comment", False)
+    signals_by_class = {}
 
-    signals_by_class = {label: [] for label in class_labels}
-    for sig in signals:
-        label = sig["metadata"]["annotations"][0]["core:label"]
-        if label in class_labels:
-            signals_by_class[label].append(sig)
+    for label in class_labels:
+        if filter_combined and label.lower() == "jamming":
+            query = {
+                "metadata.annotations": {
+                    "$elemMatch": {
+                        "core:label": label,
+                        "core:comment": {
+                            "$regex": "^(real 5G signal mixed with jamming|5g + jamming)",
+                            "$options": "i"
+                        }
+                    }
+                }
+            }
+        else:
+            query = {"metadata.annotations.core:label": label}
+
+        signals = list(collection.find(query, select_fields))
+        print(f"🔎 {len(signals)} señales encontradas para clase '{label}'")
+        signals_by_class[label] = signals
     
+    if config.get ("print_core_comments",False):
+        print_comments_by_label(label="jamming")
+
     train_set, val_set = [], []
     label_to_id = {label: i for i, label in enumerate(class_labels)}
     print("Enumeración de las clases: " + str(label_to_id))
@@ -183,7 +200,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                     if config.get("generate_spectrograms", False):
                         plot_spectrum(segment, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
                         plot_spectrogram(segment, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
-
+                    
                     norm = normalize_signal(segment)
 
                     if not np.isfinite(norm).all():
@@ -222,7 +239,8 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
 if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
     num_signals_per_class = config["num_signals_per_class"]
-    log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_{num_signals_per_class}_per_class.log")
+    filter_combined = config.get("filter_by_comment", False)
+    log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_{num_signals_per_class}_per_class_combined_{filter_combined}.log")
     print(f"\n Archivo de log guardado en: {log_path}")
     start_time = time.time()
     with open(log_path, "w") as f:
