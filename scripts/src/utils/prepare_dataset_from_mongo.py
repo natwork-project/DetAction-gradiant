@@ -223,7 +223,7 @@ if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
     num_signals_per_class = config["num_signals_per_class"]
     log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_{num_signals_per_class}_per_class.log")
-
+    print(f"\n Archivo de log guardado en: {log_path}")
     start_time = time.time()
     with open(log_path, "w") as f:
         with redirect_stdout(f):
