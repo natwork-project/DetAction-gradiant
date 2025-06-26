@@ -141,7 +141,10 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
             query = {
                 "metadata.annotations": {
                     "$elemMatch": {
-                        "core:label": label,
+                         "core:label": {
+                            "$regex": "^jamming$",
+                            "$options": "i"
+                        },
                         "core:comment": {
                             "$regex": "^(real 5G signal mixed with jamming|5g + jamming)",
                             "$options": "i"
@@ -150,14 +153,19 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                 }
             }
         else:
-            query = {"metadata.annotations.core:label": label}
+            query = {
+                "metadata.annotations.core:label": {
+                    "$regex": f"^{label}$",
+                    "$options": "i"
+                }
+            }
 
         signals = list(collection.find(query, select_fields))
         print(f"🔎 {len(signals)} señales encontradas para clase '{label}'")
         signals_by_class[label] = signals
     
     if config.get ("print_core_comments",False):
-        print_comments_by_label(label="jamming")
+        print_comments_by_label(label="Jamming")
 
     train_set, val_set = [], []
     label_to_id = {label: i for i, label in enumerate(class_labels)}

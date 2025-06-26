@@ -8,7 +8,7 @@ learning_rate: 0.001
 num_signals_per_class: 120
 fragments_per_signal: 100
 sample_rate: 40000000
-filter_by_comment: true
+filter_by_comment: false
 
 model_params:
   kernels: [3, 3, 3, 3]
