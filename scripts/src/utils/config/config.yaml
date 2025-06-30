@@ -26,6 +26,6 @@ images_path: "NATWORK/Images"
 
 #Debug:
 generate_spectrograms: false
-print_core_comments: true
+print_core_comments: false
 
 
