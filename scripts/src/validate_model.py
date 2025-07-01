@@ -1,16 +1,16 @@
 import torch
-from sklearn.metrics import f1_score, confusion_matrix
+from sklearn.metrics import f1_score, confusion_matrix, recall_score, precision_score
 
-def validate_model(model, val_loader, loss_fn, device):
+def validate_model(model, val_loader, loss_fn, device, threshold):
     """
-    Función que evalúa el modelo en el conjunto de validación.
-    Devuelve la pérdida, la precisión, el F1-score y la matriz de confusión.
+    Función que evalúa el modelo en el conjunto de validación usando un threshold configurable.
+    Devuelve la pérdida, la precisión, el F1-score, el recall, la precisión y la matriz de confusión.
     """
     model.eval()
     val_loss = 0.0
     val_correct = 0
     val_total = 0
-    all_predictions = []
+    all_probs = []
     all_labels = []
 
     with torch.no_grad():
@@ -26,18 +26,32 @@ def validate_model(model, val_loader, loss_fn, device):
             loss = loss_fn(outputs, labels)
             val_loss += loss.item()
 
-            # Predicciones
-            predictions = torch.argmax(outputs, dim=1)
-            val_correct += (predictions == labels).sum().item()
-            val_total += labels.size(0)
-
-            # Almacenamos resultados para métricas globales
-            all_predictions.extend(predictions.cpu().numpy())
+            # Obtener probabilidades
+            #predictions = torch.argmax(outputs, dim=1)
+            probs = torch.softmax(outputs, dim=1)[:, 1]  # Probabilidad de clase 1 (jamming)
+            all_probs.extend(probs.cpu().numpy())
             all_labels.extend(labels.cpu().numpy())
 
-    # Métricas finales
-    val_accuracy = 100 * val_correct / val_total
-    f1 = f1_score(all_labels, all_predictions, average='weighted')
-    cm = confusion_matrix(all_labels, all_predictions)
+    # Convertir a arrays para métricas
+    all_probs = np.array(all_probs)
+    all_labels = np.array(all_labels)
 
-    return val_loss / len(val_loader), val_accuracy, f1, cm
+    # Aplicar threshold para sacar predicciones finales
+    preds = (all_probs > threshold).astype(int)
+
+    # Accuracy
+    val_accuracy = 100 * (preds == all_labels).sum() / len(all_labels)
+
+    # F1 score
+    f1 = f1_score(all_labels, preds)
+
+    # Recall
+    recall = recall_score(all_labels, preds)
+
+    # Precision
+    precision = precision_score(all_labels, preds)
+
+    # Matriz de confusión
+    cm = confusion_matrix(all_labels, preds)
+
+    return val_loss / len(val_loader), val_accuracy, f1, recall, precision, cm

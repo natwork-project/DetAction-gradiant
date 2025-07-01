@@ -68,13 +68,36 @@ def plot_metrics(history, images_path):
     plt.savefig(project_path(f"{images_path}/f1_score_plot.png"))
     plt.close()
 
+    # Recall
+    plt.figure()
+    plt.plot(epochs, history["val_recall"], label="Validation Recall", marker="o", color="green")
+    plt.xlabel("Época")
+    plt.ylabel("Recall")
+    plt.legend()
+    plt.grid()
+    plt.title("Evolución de Recall por Época")
+    plt.savefig(project_path(f"{images_path}/recall_plot.png"))
+    plt.close()
+
+    # Precision
+    plt.figure()
+    plt.plot(epochs, history["val_precision"], label="Validation Precision", marker="o", color="blue")
+    plt.xlabel("Época")
+    plt.ylabel("Precision")
+    plt.legend()
+    plt.grid()
+    plt.title("Evolución de Precision por Época")
+    plt.savefig(project_path(f"{images_path}/precision_plot.png"))
+    plt.close()
+
 
 def run():
 
     start_time = time.time()
 
     # Cargar configuración y rutas
-    config = load_config(project_path("NATWORK/scripts/src/utils/config/config.yaml"))
+    config_path = project_path("NATWORK/scripts/src/utils/config/config.yaml")
+    config = load_config(config_path)
     data_path = project_path(config["data_path"])
     results_path = project_path(config["results_path"])
     images_path = project_path(config["images_path"])
@@ -83,6 +106,7 @@ def run():
     input_samples = config["input_samples"]
     epochs = config["epochs"]
     batch_size = config["batch_size"]
+    threshold = config["threshold"]
 
     # Inicializa MLflow
     mlflow.set_tracking_uri("http://mlflow_COM:5000")
@@ -94,6 +118,17 @@ def run():
     with mlflow.start_run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
         mlflow.set_tag("mlflow.runName", f"{input_samples}_per_class_{batch_size}_batch_{epochs}_epochs_{mlflow.active_run().info.run_id}")
+
+        #Guardar parámetros: 
+        mlflow.log_param("threshold", threshold)
+        mlflow.log_param("input_samples", input_samples)
+        mlflow.log_param("signals_per_class", num_signals_per_class)
+        mlflow.log_param("epochs", epochs)
+        mlflow.log_param("batch", batch_size)
+        mlflow.log_param("kernels", str(config["model_params"]["kernels"]))
+        mlflow.log_param("stride", str(config["model_params"]["stride"]))
+        mlflow.log_param("channels", str(config["model_params"]["channels"]))
+        mlflow.log_param("sample_rate", config["sample_rate"])
 
         # Cargar modelo CNN
         model = CNN_4l_stride_2d_fft_finetuning(
@@ -121,7 +156,7 @@ def run():
         loss_fn = torch.nn.CrossEntropyLoss()
 
         # Inicializar histórico y rutas de guardado de modelos
-        best_f1_score = 0.0
+        best_metric = 0.0
         best_model_path = f"{results_path}/best_model.pth"
         last_model_path = f"{results_path}/last_model.pth"
         history = {k: [] for k in ["train_loss", "train_accuracy", "val_loss", "val_accuracy", "val_f1_score"]}
@@ -129,7 +164,7 @@ def run():
         # Entrenamiento por épocas
         for epoch in range(config["epochs"]):
             train_loss, train_accuracy = train_one_epoch(model, train_loader, optimizer, loss_fn, device)
-            val_loss, val_accuracy, val_f1, cm = validate_model(model, val_loader, loss_fn, device)
+            val_loss, val_accuracy, val_f1, val_recall, val_precision, cm = validate_model(model, val_loader, loss_fn, device, threshold)
 
             # Almacenar métricas
             history["train_loss"].append(train_loss)
@@ -137,22 +172,27 @@ def run():
             history["val_loss"].append(val_loss)
             history["val_accuracy"].append(val_accuracy)
             history["val_f1_score"].append(val_f1)
+            history["val_recall"].append(val_recall)
+            history["val_precision"].append(val_precision)
 
             mlflow.log_metric("train_loss", train_loss, step=epoch)
             mlflow.log_metric("train_accuracy", train_accuracy, step=epoch)
             mlflow.log_metric("val_loss", val_loss, step=epoch)
             mlflow.log_metric("val_accuracy", val_accuracy, step=epoch)
             mlflow.log_metric("val_f1_score", val_f1, step=epoch)
+            mlflow.log_metric("val_recall", val_recall, step=epoch)
+            mlflow.log_metric("val_precision", val_precision, step=epoch)
+
 
             print(f"Época {epoch+1}/{config['epochs']}")
             print(f"Train - Pérdida: {train_loss:.4f}, Precisión: {train_accuracy:.2f}%")
             print(f"Validación - Pérdida: {val_loss:.4f}, Precisión: {val_accuracy:.2f}%, F1-score: {val_f1:.4f}")
             print(f"Matriz de Confusión:\n{cm}\n")
 
-            if val_f1 > best_f1_score:
-                best_f1_score = val_f1
+            if val_recall > best_metric:
+                best_metric = val_recall
                 torch.save(model.state_dict(), best_model_path)
-                print(f"✅ Nuevo mejor modelo guardado con F1-score {val_f1:.4f}")
+                print(f"✅ Nuevo mejor modelo guardado con Recall {best_metric:.4f}")
 
         # Guardar último modelo
         torch.save(model.state_dict(), last_model_path)
@@ -163,10 +203,15 @@ def run():
         mlflow.log_artifact(f"{images_path}/accuracy_plot.png")
         mlflow.log_artifact(f"{images_path}/loss_plot.png")
         mlflow.log_artifact(f"{images_path}/f1_score_plot.png")
+        mlflow.log_artifact(f"{images_path}/recall_plot.png")
+        mlflow.log_artifact(f"{images_path}/precision_plot.png")
 
         # Subir pesos del modelo
         mlflow.log_artifact(best_model_path)
         mlflow.log_artifact(last_model_path)
+
+        #Subir archivo de configuración:
+        mlflow.log_artifact(config_path)
 
         print("✅ Entrenamiento completado. Revisa MLflow para métricas y modelos.")
         duration = time.time() - start_time

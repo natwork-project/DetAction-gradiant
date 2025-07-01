@@ -4,6 +4,7 @@ n_classes: 2
 batch_size: 32
 epochs: 30
 learning_rate: 0.001
+threshold: 0.3
 
 num_signals_per_class: 120
 fragments_per_signal: 100
