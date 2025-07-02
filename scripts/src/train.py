@@ -90,6 +90,18 @@ def plot_metrics(history, images_path):
     plt.savefig(project_path(f"{images_path}/precision_plot.png"))
     plt.close()
 
+    # Plot ROC
+    plt.figure()
+    plt.plot(history["false_positive_rate"]fpr, history["true_positive_rate"]tpr, color="darkorange", lw=2, label=f"ROC curve (AUC = {history["AUC"]:.2f})")
+    plt.plot([0, 1], [0, 1], color="navy", lw=2, linestyle="--")
+    plt.xlabel("False Positive Rate")
+    plt.ylabel("True Positive Rate")
+    plt.title("Curva ROC")
+    plt.legend(loc="lower right")
+    plt.grid()
+    plt.savefig(project_path(f"{images_path}/roc_curve.png"))
+    plt.close()
+
 
 def run():
 
@@ -164,7 +176,7 @@ def run():
         # Entrenamiento por épocas
         for epoch in range(config["epochs"]):
             train_loss, train_accuracy = train_one_epoch(model, train_loader, optimizer, loss_fn, device)
-            val_loss, val_accuracy, val_f1, val_recall, val_precision, cm = validate_model(model, val_loader, loss_fn, device, threshold)
+            val_loss, val_accuracy, val_f1, val_recall, val_precision, cm, fpr, tpr, roc_auc = validate_model(model, val_loader, loss_fn, device, threshold)
 
             # Almacenar métricas
             history["train_loss"].append(train_loss)
@@ -174,6 +186,9 @@ def run():
             history["val_f1_score"].append(val_f1)
             history["val_recall"].append(val_recall)
             history["val_precision"].append(val_precision)
+            history["false_positive_rate"].append(fpr)
+            history["true_positive_rate"].append(tpr)
+            history["AUC"].append(roc_auc)
 
             mlflow.log_metric("train_loss", train_loss, step=epoch)
             mlflow.log_metric("train_accuracy", train_accuracy, step=epoch)
@@ -205,6 +220,7 @@ def run():
         mlflow.log_artifact(f"{images_path}/f1_score_plot.png")
         mlflow.log_artifact(f"{images_path}/recall_plot.png")
         mlflow.log_artifact(f"{images_path}/precision_plot.png")
+        mlflow.log_artifact(f"{images_path}/roc_curve.png")
 
         # Subir pesos del modelo
         mlflow.log_artifact(best_model_path)

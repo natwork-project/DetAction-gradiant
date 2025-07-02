@@ -1,5 +1,5 @@
 import torch
-from sklearn.metrics import f1_score, confusion_matrix, recall_score, precision_score
+from sklearn.metrics import f1_score, confusion_matrix, recall_score, precision_score, roc_curve, auc
 
 def validate_model(model, val_loader, loss_fn, device, threshold):
     """
@@ -54,4 +54,8 @@ def validate_model(model, val_loader, loss_fn, device, threshold):
     # Matriz de confusión
     cm = confusion_matrix(all_labels, preds)
 
-    return val_loss / len(val_loader), val_accuracy, f1, recall, precision, cm
+    # ROC y AUC
+    fpr, tpr, _ = roc_curve(all_labels, all_probs)
+    roc_auc = auc(fpr, tpr)
+
+    return val_loss / len(val_loader), val_accuracy, f1, recall, precision, cm, fpr, tpr, roc_auc
