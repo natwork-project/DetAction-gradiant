@@ -129,7 +129,7 @@ def run():
 
     with mlflow.start_run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
-        mlflow.set_tag("mlflow.runName", f"{num_signals_per_class}_per_class_{batch_size}_batch_{epochs}_epochs_{mlflow.active_run().info.run_id}")
+        mlflow.set_tag("mlflow.runName", f"{num_signals_per_class}_per_class_{batch_size}_batch_{mlflow.active_run().info.run_id}")
 
         #Guardar parámetros: 
         mlflow.log_param("threshold", threshold)
@@ -173,6 +173,9 @@ def run():
         last_model_path = f"{results_path}/last_model.pth"
         history = {k: [] for k in ["train_loss", "train_accuracy", "val_loss", "val_accuracy", "val_f1_score", "val_recall", "val_precision", "false_positive_rate", "true_positive_rate", "AUC"]}
 
+        # Para early stopping: 
+        patience = 5
+        counter = 0
         # Entrenamiento por épocas
         for epoch in range(config["epochs"]):
             train_loss, train_accuracy = train_one_epoch(model, train_loader, optimizer, loss_fn, device)
@@ -206,13 +209,21 @@ def run():
             print(f"Validación - AUC: {roc_auc:.4f}")
             print(f"Matriz de Confusión:\n{cm}\n")
 
-            if val_recall > best_metric:
-                best_metric = val_recall
+            if val_f1 > best_metric:
+                best_metric = val_f1
                 torch.save(model.state_dict(), best_model_path)
-                print(f"✅ Nuevo mejor modelo guardado con Recall {best_metric:.4f}")
+                print(f"✅ Nuevo mejor modelo guardado con F1-score {best_metric:.4f}")
                 history["false_positive_rate"] = fpr
                 history["true_positive_rate"] = tpr
                 history["AUC"] = roc_auc
+            else:
+                counter += 1
+                print(f"⚠️ No mejora en F1-score. Paciencia: {counter}/{patience}")
+
+            #Early stopping:
+            if counter >= patience:
+                print("⏹️ Early stopping activado. Deteniendo entrenamiento.")
+                break
 
         # Guardar último modelo
         torch.save(model.state_dict(), last_model_path)

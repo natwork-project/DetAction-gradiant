@@ -4,7 +4,7 @@ n_classes: 2
 batch_size: 32
 epochs: 50
 learning_rate: 0.001
-threshold: 0.4
+threshold: 0.35
 
 num_signals_per_class: 120
 fragments_per_signal: 100
@@ -12,9 +12,9 @@ sample_rate: 40000000
 filter_by_comment: false
 
 model_params:
-  kernels: [64, 32, 16, 4]
-  stride: [4, 2, 2, 1]
-  channels: [4, 8, 12, 16]
+  kernels: [32, 16, 8, 4]
+  stride: [2, 2, 2, 1]
+  channels: [8, 16, 32, 64]
   #dense: 256
   #pooling: [2, 2, 2, 2]
 

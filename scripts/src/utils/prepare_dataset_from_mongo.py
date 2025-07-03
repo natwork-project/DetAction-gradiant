@@ -120,7 +120,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     output_path = project_path(config["data_path"])  # <- ruta de salida desde config.yaml
 
     os.makedirs(output_path, exist_ok=True)
-    random.seed(42)
+    #random.seed(42)
 
     client = MongoClient("mongodb://mongo:27017")
     collection = client["signaldb"]["sigmf"]
