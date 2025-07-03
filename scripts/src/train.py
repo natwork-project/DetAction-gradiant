@@ -205,7 +205,7 @@ def run():
 
             print(f"Época {epoch+1}/{config['epochs']}")
             print(f"Train - Pérdida: {train_loss:.4f}, Accuracy: {train_accuracy:.4f}")
-            print(f"Validación - Pérdida: {val_loss:.4f}, Precisión: {val_accuracy:.4f}, F1-score: {val_f1:.4f}, Recall: {val_recall:.4f}, Precision: {val_precision:.4f}")
+            print(f"Validación - Pérdida: {val_loss:.4f}, Accuracy: {val_accuracy:.4f}, F1-score: {val_f1:.4f}, Recall: {val_recall:.4f}, Precision: {val_precision:.4f}")
             print(f"Validación - AUC: {roc_auc:.4f}")
             print(f"Matriz de Confusión:\n{cm}\n")
 
@@ -216,6 +216,7 @@ def run():
                 history["false_positive_rate"] = fpr
                 history["true_positive_rate"] = tpr
                 history["AUC"] = roc_auc
+                counter = 0 #reiniciamos el contador de early stopping
             else:
                 counter += 1
                 print(f"⚠️ No mejora en F1-score. Paciencia: {counter}/{patience}")
