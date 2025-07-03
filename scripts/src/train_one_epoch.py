@@ -36,5 +36,5 @@ def train_one_epoch(model, train_loader, optimizer, loss_fn, device):
         correct += (predictions == labels).sum().item()
         total += labels.size(0)
 
-    train_accuracy = 100 * correct / total
+    train_accuracy = correct / total
     return epoch_loss / len(train_loader), train_accuracy

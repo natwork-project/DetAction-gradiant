@@ -1,4 +1,5 @@
 import torch
+import numpy as np
 from sklearn.metrics import f1_score, confusion_matrix, recall_score, precision_score, roc_curve, auc
 
 def validate_model(model, val_loader, loss_fn, device, threshold):
@@ -40,7 +41,7 @@ def validate_model(model, val_loader, loss_fn, device, threshold):
     preds = (all_probs > threshold).astype(int)
 
     # Accuracy
-    val_accuracy = 100 * (preds == all_labels).sum() / len(all_labels)
+    val_accuracy = (preds == all_labels).sum() / len(all_labels)
 
     # F1 score
     f1 = f1_score(all_labels, preds)

@@ -92,11 +92,11 @@ def plot_metrics(history, images_path):
 
     # Plot ROC
     plt.figure()
-    plt.plot(history["false_positive_rate"]fpr, history["true_positive_rate"]tpr, color="darkorange", lw=2, label=f"ROC curve (AUC = {history["AUC"]:.2f})")
+    plt.plot(history["false_positive_rate"], history["true_positive_rate"], color="darkorange", lw=2, label=f"ROC curve (AUC  = {history['AUC']:.2f})")
     plt.plot([0, 1], [0, 1], color="navy", lw=2, linestyle="--")
     plt.xlabel("False Positive Rate")
     plt.ylabel("True Positive Rate")
-    plt.title("Curva ROC")
+    plt.title("ROC curve of the best model")
     plt.legend(loc="lower right")
     plt.grid()
     plt.savefig(project_path(f"{images_path}/roc_curve.png"))
@@ -129,7 +129,7 @@ def run():
 
     with mlflow.start_run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
-        mlflow.set_tag("mlflow.runName", f"{input_samples}_per_class_{batch_size}_batch_{epochs}_epochs_{mlflow.active_run().info.run_id}")
+        mlflow.set_tag("mlflow.runName", f"{num_signals_per_class}_per_class_{batch_size}_batch_{epochs}_epochs_{mlflow.active_run().info.run_id}")
 
         #Guardar parámetros: 
         mlflow.log_param("threshold", threshold)
@@ -171,7 +171,7 @@ def run():
         best_metric = 0.0
         best_model_path = f"{results_path}/best_model.pth"
         last_model_path = f"{results_path}/last_model.pth"
-        history = {k: [] for k in ["train_loss", "train_accuracy", "val_loss", "val_accuracy", "val_f1_score"]}
+        history = {k: [] for k in ["train_loss", "train_accuracy", "val_loss", "val_accuracy", "val_f1_score", "val_recall", "val_precision", "false_positive_rate", "true_positive_rate", "AUC"]}
 
         # Entrenamiento por épocas
         for epoch in range(config["epochs"]):
@@ -186,9 +186,7 @@ def run():
             history["val_f1_score"].append(val_f1)
             history["val_recall"].append(val_recall)
             history["val_precision"].append(val_precision)
-            history["false_positive_rate"].append(fpr)
-            history["true_positive_rate"].append(tpr)
-            history["AUC"].append(roc_auc)
+            
 
             mlflow.log_metric("train_loss", train_loss, step=epoch)
             mlflow.log_metric("train_accuracy", train_accuracy, step=epoch)
@@ -197,17 +195,24 @@ def run():
             mlflow.log_metric("val_f1_score", val_f1, step=epoch)
             mlflow.log_metric("val_recall", val_recall, step=epoch)
             mlflow.log_metric("val_precision", val_precision, step=epoch)
+            #mlflow.log_metric("false_positive_rate", fpr, step=epoch)
+            #mlflow.log_metric("true_positive_rate", tpr, step=epoch)
+            mlflow.log_metric("AUC", roc_auc, step=epoch)
 
 
             print(f"Época {epoch+1}/{config['epochs']}")
-            print(f"Train - Pérdida: {train_loss:.4f}, Precisión: {train_accuracy:.2f}%")
-            print(f"Validación - Pérdida: {val_loss:.4f}, Precisión: {val_accuracy:.2f}%, F1-score: {val_f1:.4f}")
+            print(f"Train - Pérdida: {train_loss:.4f}, Accuracy: {train_accuracy:.4f}")
+            print(f"Validación - Pérdida: {val_loss:.4f}, Precisión: {val_accuracy:.4f}, F1-score: {val_f1:.4f}, Recall: {val_recall:.4f}, Precision: {val_precision:.4f}")
+            print(f"Validación - AUC: {roc_auc:.4f}")
             print(f"Matriz de Confusión:\n{cm}\n")
 
             if val_recall > best_metric:
                 best_metric = val_recall
                 torch.save(model.state_dict(), best_model_path)
                 print(f"✅ Nuevo mejor modelo guardado con Recall {best_metric:.4f}")
+                history["false_positive_rate"] = fpr
+                history["true_positive_rate"] = tpr
+                history["AUC"] = roc_auc
 
         # Guardar último modelo
         torch.save(model.state_dict(), last_model_path)

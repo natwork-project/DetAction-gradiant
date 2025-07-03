@@ -2,7 +2,7 @@ device: "cuda"
 input_samples: 8192
 n_classes: 2
 batch_size: 32
-epochs: 30
+epochs: 50
 learning_rate: 0.001
 threshold: 0.4
 
@@ -12,9 +12,9 @@ sample_rate: 40000000
 filter_by_comment: false
 
 model_params:
-  kernels: [3, 3, 3, 3]
-  stride: [1, 2, 2, 2]
-  channels: [16, 32, 64, 128]
+  kernels: [64, 32, 16, 4]
+  stride: [4, 2, 2, 1]
+  channels: [4, 8, 12, 16]
   #dense: 256
   #pooling: [2, 2, 2, 2]
 
