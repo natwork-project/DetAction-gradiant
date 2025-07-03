@@ -1,7 +1,0 @@
-Dataset Summary
----------------------------
-Entrenamiento:
-Counter({0: 9600, 1: 9600})
-
-Validación:
-Counter({0: 2400, 1: 2400})
