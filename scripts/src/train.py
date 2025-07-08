@@ -141,6 +141,7 @@ def run():
         mlflow.log_param("stride", str(config["model_params"]["stride"]))
         mlflow.log_param("channels", str(config["model_params"]["channels"]))
         mlflow.log_param("sample_rate", config["sample_rate"])
+        mlflow.log_param ("normalization", config["norm_signal"])
 
         # Cargar modelo CNN
         model = CNN_4l_stride_2d_fft_finetuning(

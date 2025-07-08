@@ -209,7 +209,10 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         plot_spectrum(segment, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
                         plot_spectrogram(segment, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
                     
-                    norm = normalize_signal(segment)
+                    if config.get("norm_signal", False):
+                        norm = normalize_signal(segment)
+                    else:
+                        norm = segment
 
                     if not np.isfinite(norm).all():
                         print(f"⚠️ Señal con valores no finitos tras normalización: {sig_id}")
