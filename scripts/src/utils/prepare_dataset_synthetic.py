@@ -90,7 +90,7 @@ def prepare_synthetic_dataset(config: dict, class_labels: List[str], train_split
             if config.get("generate_spectrograms", False):
                 plot_spectrum(raw, 20e6, f"Sintético - {label} - Original", f"{label}_{i}", config["images_path"]+"/Synthetic")
                 plot_spectrum(signal, fs, f"Sintético - {label} - Resampled", f"{label}_{i}", config["images_path"]+"/Synthetic")
-                plot_spectrogram(signal, fs, f"Sintético - {label} - Original", f"{label}_{i}", config["images_path"]+"/Synthetic")
+                plot_spectrogram(signal, fs, f"Sintético - {label} - Resampled", f"{label}_{i}", config["images_path"]+"/Synthetic")
 
             norm = normalize_signal(signal)
             fragments = fft_and_fragment(norm, fragment_size)
