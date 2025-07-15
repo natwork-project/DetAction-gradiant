@@ -6,19 +6,20 @@ from typing import List
 from scipy.signal import chirp
 from NATWORK.scripts.src.utils.config import load_config
 from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrum, plot_spectrogram
-
+from NATWORK.scripts.src.utils.prepare_dataset_from_mongo import normalize_signal, resample_full_signal, fft_and_fragment
 # 🛠 Utilidad para resolver rutas relativas
 def project_path(relative: str) -> str:
     return os.path.join(os.environ.get("PROJECT_ROOT", "."), relative)
 
 # 🔄 Normalización de señal compleja a rango [-1, 1]
-def normalize_signal(signal: np.ndarray) -> np.ndarray:
+'''def normalize_signal(signal: np.ndarray) -> np.ndarray:
     real = np.real(signal)
     imag = np.imag(signal)
 
     norm_real = 2 * (real - real.min()) / (real.max() - real.min()) - 1 if real.max() != real.min() else real
     norm_imag = 2 * (imag - imag.min()) / (imag.max() - imag.min()) - 1 if imag.max() != imag.min() else imag
     return (norm_real + 1j * norm_imag).astype(np.complex64)
+'''
 
 # 🎯 Generador de chirps sintéticos para clase "jamming"
 def generate_chirp(fs: float, duration: float, f_center: float, bw: float, shape: str = "linear", snr_db: float = 20) -> np.ndarray:
@@ -53,16 +54,16 @@ def generate_white_noise(fs: float, duration: float, power: float = 1.0) -> np.n
     return noise
 
 # 🔎 Fragmentación de señal en espectro (2 canales: real e imaginario)
-def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]:
+'''def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]:
     signal_fft = np.fft.fft(signal)
     real_imag = np.stack([np.real(signal_fft), np.imag(signal_fft)], axis=0).astype(np.float32)
     return [real_imag[:, i:i + fragment_size] for i in range(0, real_imag.shape[1] - fragment_size + 1, fragment_size)]
-
+'''
 # 🧠 Generador principal del dataset sintético
 def prepare_synthetic_dataset(config: dict, class_labels: List[str], train_split: float = 0.8):
     fs = config.get("sample_rate", 40e6)
     num_signals_per_class = config["num_signals_per_class"]
-    signal_length = config["input_samples"] * 10
+    signal_length = config["input_samples"] * config["fragments_per_signal"]
     fragment_size = config["input_samples"]
     duration = signal_length / fs
     output_path = project_path(config["data_path"])
@@ -78,14 +79,17 @@ def prepare_synthetic_dataset(config: dict, class_labels: List[str], train_split
         for i in range(num_signals_per_class):
             # ⚙️ Generar señal según clase
             if label == "jamming":
-                signal = generate_chirp(fs, duration, f_center=5e6, bw=5e6, shape="linear", snr_db=10)
+                raw = generate_chirp(20e6, duration, f_center=4e6, bw=8e6, shape="linear", snr_db=80)
+                signal = resample_full_signal(raw, 20e6, fs)
             elif label == "Noise":
-                signal = generate_white_noise(fs, duration, power=1.0)
+                raw = generate_white_noise(20e6, duration, power=1.0)
+                signal = resample_full_signal(raw, 20e6, fs)
             else:
                 raise ValueError(f"Clase desconocida: {label}")
 
             if config.get("generate_spectrograms", False):
-                plot_spectrum(signal, fs, f"Sintético - {label} - Original", f"{label}_{i}", config["images_path"]+"/Synthetic")
+                plot_spectrum(raw, 20e6, f"Sintético - {label} - Original", f"{label}_{i}", config["images_path"]+"/Synthetic")
+                plot_spectrum(signal, fs, f"Sintético - {label} - Resampled", f"{label}_{i}", config["images_path"]+"/Synthetic")
                 plot_spectrogram(signal, fs, f"Sintético - {label} - Original", f"{label}_{i}", config["images_path"]+"/Synthetic")
 
             norm = normalize_signal(signal)

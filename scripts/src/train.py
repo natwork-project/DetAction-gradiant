@@ -119,6 +119,7 @@ def run():
     epochs = config["epochs"]
     batch_size = config["batch_size"]
     threshold = config["threshold"]
+    learning_rate = config["learning_rate"]
 
     # Inicializa MLflow
     mlflow.set_tracking_uri("http://mlflow_COM:5000")
@@ -133,6 +134,7 @@ def run():
 
         #Guardar parámetros: 
         mlflow.log_param("threshold", threshold)
+        mlflow.log_param("learning_rate", learning_rate)
         mlflow.log_param("input_samples", input_samples)
         mlflow.log_param("signals_per_class", num_signals_per_class)
         mlflow.log_param("epochs", epochs)
@@ -165,7 +167,7 @@ def run():
         val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
         # Optimizador y pérdida
-        optimizer = torch.optim.SGD(model.parameters(), lr=config["learning_rate"])
+        optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate)
         loss_fn = torch.nn.CrossEntropyLoss()
 
         # Inicializar histórico y rutas de guardado de modelos

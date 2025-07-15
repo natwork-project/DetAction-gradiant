@@ -9,7 +9,7 @@ def plot_spectrum(signal: np.ndarray, sample_rate: float, title: str, signal_id:
     """
     spectrum = np.fft.fft(signal)
     freqs = np.fft.fftfreq(len(signal), d=1/sample_rate)
-    print(freqs)
+    #print(freqs)
     if shift:
         spectrum = np.fft.fftshift(spectrum)
     

@@ -74,7 +74,7 @@ def extract_and_resample_segment(raw: np.ndarray, sig_rate: float, target_rate: 
 
     return segment[:segment_length]
 
-def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float, output_length: int) -> np.ndarray:
+def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float) -> np.ndarray:
     """
     Remuestrea toda la señal y recorta o rellena hasta longitud deseada.
 
@@ -91,6 +91,7 @@ def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float, o
     fraction = Fraction(resample_ratio).limit_denominator()
     resampled = resample_poly(raw, up=fraction.numerator, down=fraction.denominator)
 
+    '''
     # Ajustar longitud al tamaño esperado
     if len(resampled) >= output_length:
         return resampled[:output_length]
@@ -99,6 +100,8 @@ def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float, o
         padded = np.zeros(output_length, dtype=raw.dtype)
         padded[:len(resampled)] = resampled
         return padded
+    '''
+    return resampled
 
 
 def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]:
@@ -111,7 +114,7 @@ def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]
     return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, fragment_size)]
 
 
-def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.8):
+def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.80):
     # ⚙️ Parámetros extraídos del YAML
     num_signals_per_class = config["num_signals_per_class"]
     signal_length = config["input_samples"] * config["fragments_per_signal"]
@@ -171,6 +174,9 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     label_to_id = {label: i for i, label in enumerate(class_labels)}
     print("Enumeración de las clases: " + str(label_to_id))
 
+    fragment_count_train = {label: 0 for label in class_labels}
+    fragment_count_val = {label: 0 for label in class_labels}
+
     for label in class_labels:
         entries = signals_by_class[label]
         print(f"🚨 Señales de {label} disponibles en total: {len(entries)}")
@@ -189,8 +195,8 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                     
                     #Para ver la pinta que tiene
                     print(f"🔍{label} - ID {sig_id} - min: {np.min(raw)}, max: {np.max(raw)}, len: {len(raw)}, rate: {sig_rate}")
-                    if raw is None or len(raw) < signal_length:
-                        print(f"Signal: {sig_id} tiene pocas muestras: {len(raw)}")
+                    if raw is None:
+                        print(f"Signal: {sig_id} es None")
                         continue
 
                     # Espectrograma original (sin normalizar, sin resamplear)
@@ -200,19 +206,24 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
 
 
                     # Resampleo si es necesario (pilla un trozo de la señal en tiempo, si el jamming no lo cubre todo, puede estar cogiendo sin jamming, pero te aseguras el número de fragmentos por señal de Mongo)
-                    segment = resample_full_signal(raw, sig_rate, sample_rate, signal_length) #DEBUG el len(raw), debería ser signal_length
+                    resampled_sig = resample_full_signal(raw, sig_rate, sample_rate) #DEBUG el len(raw), debería ser signal_length
                     #DEBUG Para ver la pinta que tiene
                     #print(f"🔍 {label} Resampled - ID {sig_id} - min: {np.min(segment)}, max: {np.max(segment)}, len: {len(segment)}, rate: {sample_rate}")
+                    if resampled_sig is None:
+                        print(f"Resampled signal: {sig_id} is None")
+                    elif len(resampled_sig) < fragment_size:
+                        print(f"Resampled signal: {sig_id} tiene pocas muestras: {len(resampled_sig)}")
+                        continue
 
                     # Espectrograma tras resampleo
                     if config.get("generate_spectrograms", False):
-                        plot_spectrum(segment, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
-                        plot_spectrogram(segment, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
+                        plot_spectrum(resampled_sig, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
+                        plot_spectrogram(resampled_sig, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
                     
                     if config.get("norm_signal", False):
-                        norm = normalize_signal(segment)
+                        norm = normalize_signal(resampled_sig)
                     else:
-                        norm = segment
+                        norm = resampled_sig
 
                     if not np.isfinite(norm).all():
                         print(f"⚠️ Señal con valores no finitos tras normalización: {sig_id}")
@@ -225,6 +236,10 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                             "signal": frag,
                             "label": label_to_id[label]
                         })
+                        if target_set is train_set:
+                            fragment_count_train[label] += 1
+                        else:
+                            fragment_count_val[label] += 1
                         
                     # Espectrograma(s) de fragmentos (solo los 3 primeros para no saturar disco)
                     if config.get("generate_spectrograms", False):
@@ -245,6 +260,10 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
         pickle.dump(val_set, f)
 
     print(f"✅ Guardados {len(train_set)} fragmentos de entrenamiento y {len(val_set)} de validación en '{output_path}'")
+    print("\n📊 Resumen de fragmentos por clase:")
+    for label in class_labels:
+        print(f"  🟢 {label} - Train: {fragment_count_train[label]} fragmentos, Val: {fragment_count_val[label]} fragmentos")
+
 
 
 if __name__ == "__main__":

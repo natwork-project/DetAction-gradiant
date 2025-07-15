@@ -1,19 +1,19 @@
 device: "cuda"
 input_samples: 8192
 n_classes: 2
-batch_size: 64
+batch_size: 128
 epochs: 100
-learning_rate: 0.0001
+learning_rate: 0.0005
 threshold: 0.35
 
-num_signals_per_class: 150
-fragments_per_signal: 100
+num_signals_per_class: 1
+fragments_per_signal: 2
 sample_rate: 40000000
 filter_by_comment: false
 norm_signal : true
 
 model_params:
-  kernels: [8, 8, 4, 4]
+  kernels: [64, 32, 16, 8]
   stride: [2, 2, 2, 1]
   channels: [8, 16, 32, 64]
   #dense: 256
@@ -27,7 +27,7 @@ results_path: "NATWORK/scripts/results"
 images_path: "NATWORK/Images"
 
 #Debug:
-generate_spectrograms: false
+generate_spectrograms: true
 print_core_comments: false
 
 
