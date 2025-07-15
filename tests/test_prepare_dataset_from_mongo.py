@@ -34,10 +34,14 @@ def test_extract_and_resample_segment():
 
 
 def test_fft_and_fragment():
-    sig = np.random.randn(8192 * 2) + 1j * np.random.randn(8192 * 2)
-    fragments = fft_and_fragment(sig, 8192)
+    step = 0.1
+    number_of_times_signal = 2
+    expected_fragments = 1 / step + 1
+    l_fragment = 8000
+    sig = np.random.randn(l_fragment * number_of_times_signal) + 1j * np.random.randn(l_fragment * number_of_times_signal)
+    fragments = fft_and_fragment(sig, l_fragment, step)
 
     assert isinstance(fragments, list), "La salida no es una lista"
-    assert len(fragments) == 2, f"Se esperaban 2 fragmentos y se obtuvieron {len(fragments)}"
-    assert fragments[0].shape == (2, 8192), "La forma del fragmento es incorrecta"
+    assert len(fragments) == expected_fragments, f"Se esperaban {expected_fragments} fragmentos y se obtuvieron {len(fragments)}"
+    assert fragments[0].shape == (2, l_fragment), "La forma del fragmento es incorrecta"
     print(f"✅ fft_and_fragment genera {len(fragments)} fragmentos correctos.")

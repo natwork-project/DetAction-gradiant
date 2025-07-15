@@ -104,14 +104,14 @@ def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float) -
     return resampled
 
 
-def fft_and_fragment(signal: np.ndarray, fragment_size: int) -> List[np.ndarray]:
+def fft_and_fragment(signal: np.ndarray, fragment_size: int, step: float = 1.0) -> List[np.ndarray]:
     """Aplica FFT y divide en fragmentos 2xN (real, imag)."""
     signal_fft = np.fft.fft(signal)
     real_imag = np.stack([np.real(signal_fft), np.imag(signal_fft)], axis=0).astype(np.float32)
     num_samples = real_imag.shape[1]
     if num_samples < fragment_size:
         return []
-    return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, fragment_size)]
+    return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, int(step * fragment_size))]
 
 
 def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.80):
