@@ -79,6 +79,8 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         )
         self.a4 = torch.nn.ReLU()
 
+        self.dropout = torch.nn.Dropout(p=0.5)
+
         # Flatten the input layer down to 1-d
         self.flatten = Flatten()
 
@@ -146,6 +148,8 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         x = self.conv4(x) # Shape: Batch x 16 x 982
         x = self.a4(x) # Shape: Batch x 16 x 982
         #print("🔹 Después de conv4:", x.shape)
+
+        x = self.dropout(x)
 
         x = self.flatten(x) # Shape: (Batch*num_chunks) x Features
         #print("🔹 Después de flatten:", x.shape)

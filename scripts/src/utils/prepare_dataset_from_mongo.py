@@ -106,11 +106,18 @@ def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float) -
 
 def fft_and_fragment(signal: np.ndarray, fragment_size: int, step: float = 1.0) -> List[np.ndarray]:
     """Aplica FFT y divide en fragmentos 2xN (real, imag)."""
+    if step <= 0:
+        raise ValueError("step must be greater than 0.")
+
     signal_fft = np.fft.fft(signal)
     real_imag = np.stack([np.real(signal_fft), np.imag(signal_fft)], axis=0).astype(np.float32)
     num_samples = real_imag.shape[1]
+
     if num_samples < fragment_size:
         return []
+    if int(step) == 1:
+        return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, step * fragment_size)]
+
     return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, int(step * fragment_size))]
 
 
@@ -121,9 +128,11 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     fragment_size = config["input_samples"]
     sample_rate = config["sample_rate"]
     output_path = project_path(config["data_path"])  # <- ruta de salida desde config.yaml
+    step = fs = config.get("step", 1.0)
+    print(step)
 
     os.makedirs(output_path, exist_ok=True)
-    #random.seed(42)
+    random.seed(42)
 
     client = MongoClient("mongodb://mongo:27017")
     collection = client["signaldb"]["sigmf"]
@@ -229,7 +238,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         print(f"⚠️ Señal con valores no finitos tras normalización: {sig_id}")
                         continue
 
-                    fragments = fft_and_fragment(norm, fragment_size)
+                    fragments = fft_and_fragment(norm, fragment_size,step=1)
                     for frag in fragments:
                         target_set.append({
                             "id": str(sig_id),
@@ -254,9 +263,9 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                     continue
 
     # 💾 Guardar .pkl en la ruta especificada
-    with open(os.path.join(output_path, f"train_dataset_{num_signals_per_class}_per_class.pkl"), "wb") as f:
+    with open(os.path.join(output_path, f"train_dataset_{num_signals_per_class}_per_class_step_{step}.pkl"), "wb") as f:
         pickle.dump(train_set, f)
-    with open(os.path.join(output_path, f"val_dataset_{num_signals_per_class}_per_class.pkl"), "wb") as f:
+    with open(os.path.join(output_path, f"val_dataset_{num_signals_per_class}_per_class_{step}.pkl"), "wb") as f:
         pickle.dump(val_set, f)
 
     print(f"✅ Guardados {len(train_set)} fragmentos de entrenamiento y {len(val_set)} de validación en '{output_path}'")
@@ -270,7 +279,7 @@ if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
     num_signals_per_class = config["num_signals_per_class"]
     filter_combined = config.get("filter_by_comment", False)
-    log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_{num_signals_per_class}_per_class_comment_filter_{filter_combined}.log")
+    log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_{num_signals_per_class}_per_class_step_{step}_comment_filter_{filter_combined}.log")
     print(f"\n Archivo de log guardado en: {log_path}")
     start_time = time.time()
     with open(log_path, "w") as f:
