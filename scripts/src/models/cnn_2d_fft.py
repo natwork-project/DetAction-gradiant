@@ -25,6 +25,7 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         stride = params['stride']
         stride = stride*self.num_layers if len(stride)==1 else stride
         n_channels = params['channels']
+        drop_out_prob = params['dropout']
         #dense_size = params['dense']
         #pooling_kernel = params['pooling']
         self.IQ = 2 if is_complex else 1
@@ -79,7 +80,7 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         )
         self.a4 = torch.nn.ReLU()
 
-        self.dropout = torch.nn.Dropout(p=0.5)
+        self.dropout = torch.nn.Dropout(p=drop_out_prob)
 
         # Flatten the input layer down to 1-d
         self.flatten = Flatten()

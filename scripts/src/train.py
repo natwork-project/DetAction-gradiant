@@ -143,6 +143,7 @@ def run():
         mlflow.log_param("kernels", str(config["model_params"]["kernels"]))
         mlflow.log_param("stride", str(config["model_params"]["stride"]))
         mlflow.log_param("channels", str(config["model_params"]["channels"]))
+        mlflow.log_param("dropout", str(config["model_params"]["dropout"]))
         mlflow.log_param("sample_rate", config["sample_rate"])
         mlflow.log_param ("normalization", config["norm_signal"])
 
