@@ -6,7 +6,7 @@ epochs: 100
 learning_rate: 0.0005
 threshold: 0.5
 
-num_signals_per_class: 154
+num_signals_per_class: 10
 fragments_per_signal: 100
 sample_rate: 40000000
 filter_by_comment: false
