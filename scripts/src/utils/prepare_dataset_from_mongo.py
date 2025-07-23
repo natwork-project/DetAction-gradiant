@@ -37,12 +37,14 @@ def load_signal_file(path: str, datatype: str) -> np.ndarray:
     print(f"Datatype: {datatype}")
     try:
         if datatype in ["cf32", "cf32_le", "cf32le"]:
-            return np.fromfile(path, dtype=np.complex64)
+            # Forzamos complex64 (por si acaso)
+            return np.fromfile(path, dtype=np.complex64).astype(np.complex64)
         elif datatype in ["cf64", "cf64_le"]:
-            return np.fromfile(path, dtype=np.complex128)
+            # Bajamos de complex128 a complex64
+            return np.fromfile(path, dtype=np.complex128).astype(np.complex64)
         elif datatype in ["int16", "i16"]:
             raw = np.fromfile(path, dtype=np.int16)
-            return raw[::2] + 1j * raw[1::2]
+            return (raw[::2] + 1j * raw[1::2]).astype(np.complex64)
         else:
             print(f"❌ Tipo de dato no soportado: {datatype}")
             return None
