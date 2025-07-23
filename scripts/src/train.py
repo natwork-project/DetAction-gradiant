@@ -120,6 +120,7 @@ def run():
     batch_size = config["batch_size"]
     threshold = config["threshold"]
     learning_rate = config["learning_rate"]
+    step = fs = config["step"]
 
     # Inicializa MLflow
     mlflow.set_tracking_uri("http://mlflow_COM:5000")
@@ -154,8 +155,8 @@ def run():
         ).to(device)
 
         # Cargar datasets preprocesados
-        train_dataset = SignalDatasetFFT(f"{data_path}/train_dataset_{num_signals_per_class}_per_class.pkl")
-        val_dataset = SignalDatasetFFT(f"{data_path}/val_dataset_{num_signals_per_class}_per_class.pkl")
+        train_dataset = SignalDatasetFFT(f"{data_path}/train_dataset_{num_signals_per_class}_per_class_step_{step}.pkl")
+        val_dataset = SignalDatasetFFT(f"{data_path}/val_dataset_{num_signals_per_class}_per_class_step_{step}.pkl")
 
         # Estadísticas y distribución de clases
         dataset_summary_path = f"{results_path}/dataset_summary.txt"

@@ -238,7 +238,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         print(f"⚠️ Señal con valores no finitos tras normalización: {sig_id}")
                         continue
 
-                    fragments = fft_and_fragment(norm, fragment_size,step=1)
+                    fragments = fft_and_fragment(norm, fragment_size,step=step)
                     for frag in fragments:
                         target_set.append({
                             "id": str(sig_id),
@@ -265,7 +265,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     # 💾 Guardar .pkl en la ruta especificada
     with open(os.path.join(output_path, f"train_dataset_{num_signals_per_class}_per_class_step_{step}.pkl"), "wb") as f:
         pickle.dump(train_set, f)
-    with open(os.path.join(output_path, f"val_dataset_{num_signals_per_class}_per_class_{step}.pkl"), "wb") as f:
+    with open(os.path.join(output_path, f"val_dataset_{num_signals_per_class}_per_class_step_{step}.pkl"), "wb") as f:
         pickle.dump(val_set, f)
 
     print(f"✅ Guardados {len(train_set)} fragmentos de entrenamiento y {len(val_set)} de validación en '{output_path}'")
@@ -278,6 +278,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
 if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
     num_signals_per_class = config["num_signals_per_class"]
+    step = config["step"]
     filter_combined = config.get("filter_by_comment", False)
     log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_{num_signals_per_class}_per_class_step_{step}_comment_filter_{filter_combined}.log")
     print(f"\n Archivo de log guardado en: {log_path}")
