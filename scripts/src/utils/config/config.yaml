@@ -3,7 +3,7 @@ input_samples: 8192
 n_classes: 2
 batch_size: 128
 epochs: 100
-learning_rate: 0.0005
+learning_rate: 0.001
 threshold: 0.5
 
 num_signals_per_class: 156

@@ -10,8 +10,7 @@ def test_cnn_forward_pass():
         "kernels": [3, 3, 3, 3],
         "stride": [1, 2, 2, 2],
         "channels": [16, 32, 64, 128],
-        #"dense": 256,
-        #"pooling": [2, 2, 2, 2]
+        "dropout": 0.5
     }
 
     model = CNN_4l_stride_2d_fft_finetuning(

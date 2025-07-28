@@ -179,7 +179,7 @@ def run():
         history = {k: [] for k in ["train_loss", "train_accuracy", "val_loss", "val_accuracy", "val_f1_score", "val_recall", "val_precision", "false_positive_rate", "true_positive_rate", "AUC"]}
 
         # Para early stopping: 
-        patience = 10
+        patience = 20
         counter = 0
         # Entrenamiento por épocas
         for epoch in range(config["epochs"]):
