@@ -218,6 +218,10 @@ def run():
                 best_metric = val_f1
                 torch.save(model.state_dict(), best_model_path)
                 print(f"✅ Nuevo mejor modelo guardado con F1-score {best_metric:.4f}")
+                
+                # Loguea el best_metric como métrica fija de fin de ejecución
+                mlflow.log_metric("best_val_f1_score", best_metric)
+
                 history["false_positive_rate"] = fpr
                 history["true_positive_rate"] = tpr
                 history["AUC"] = roc_auc
