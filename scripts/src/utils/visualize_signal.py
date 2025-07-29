@@ -59,7 +59,7 @@ def main_visualize_signal(sig_id, output_dir="outputs"):
 if __name__ == "__main__":
     # Pide el ID manualmente, o ponlo fijo para pruebas
     #sig_id = input("Introduce el sig_id de la señal: ").strip()
-    sig_id = "63ff6169244c526b6488775a"
+    sig_id = "661907fc8f868bf75ba80a6b"
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
     output_path = config["images_path"]+"/Testing"
     main_visualize_signal(sig_id, output_path)
