@@ -5,11 +5,10 @@ from pymongo import MongoClient
 from bson import ObjectId
 from scipy.signal import spectrogram
 
-# --- Funciones de carga y plotting (las que ya tienes) ---
-# load_signal_file, plot_spectrum, plot_spectrogram (copia tus versiones aquí)
-
-# ...Pega aquí tus funciones tal cual...
-
+from NATWORK.scripts.src.utils.config import load_config
+from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrogram
+from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrum
+from NATWORK.scripts.src.utils.prepare_dataset_from_mongo import load_signal_file
 def main_visualize_signal(sig_id, output_dir="outputs"):
     """
     Busca el id en Mongo, carga la señal y dibuja espectro y espectrograma.
@@ -61,4 +60,6 @@ if __name__ == "__main__":
     # Pide el ID manualmente, o ponlo fijo para pruebas
     #sig_id = input("Introduce el sig_id de la señal: ").strip()
     sig_id = "63ff6169244c526b6488775a"
-    main_visualize_signal(sig_id)
+    config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
+    output_path = config["images_path"]+"/Testing"
+    main_visualize_signal(sig_id, output_path)
