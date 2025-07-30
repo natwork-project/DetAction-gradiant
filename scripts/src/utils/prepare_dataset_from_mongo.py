@@ -32,6 +32,11 @@ def normalize_signal(signal: np.ndarray) -> np.ndarray:
     norm_imag = 2 * (imag - imag.min()) / (imag.max() - imag.min()) - 1
     return (norm_real + 1j * norm_imag).astype(np.complex64)
 
+def normalize_frag(frag, μr, σr, μi, σi):
+    real = (frag[0] - μr) / (σr + 1e-6)
+    imag = (frag[1] - μi) / (σi + 1e-6)
+    return np.stack([real, imag], axis=0).astype(np.float32)
+
 
 def load_signal_file(path: str, datatype: str) -> np.ndarray:
     print(f"Datatype: {datatype}")
@@ -51,30 +56,6 @@ def load_signal_file(path: str, datatype: str) -> np.ndarray:
     except Exception as e:
         print(f"❌ Error loading {path}: {e}")
         return None
-
-def extract_and_resample_segment(raw: np.ndarray, sig_rate: float, target_rate: float, segment_length: int) -> np.ndarray:
-    """
-    Extrae y remuestrea un segmento de la señal si es necesario.
-
-    Args:
-        raw (np.ndarray): Señal original en dominio del tiempo.
-        sig_rate (float): Frecuencia de muestreo original.
-        target_rate (float): Frecuencia de muestreo objetivo.
-        segment_length (int): Longitud deseada del segmento final.
-
-    Returns:
-        np.ndarray: Segmento remuestreado de longitud segment_length.
-    """
-    resample_ratio = target_rate / sig_rate
-    fraction = Fraction(resample_ratio).limit_denominator()
-    n_resample = int(np.ceil(segment_length / resample_ratio))
-    j = random.randint(0, len(raw) - n_resample)
-    segment = raw[j:j + n_resample]
-
-    if fraction.numerator != 1 or fraction.denominator != 1:
-        segment = resample_poly(segment, up=fraction.numerator, down=fraction.denominator)
-
-    return segment[:segment_length]
 
 def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float) -> np.ndarray:
     """
@@ -181,7 +162,12 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     if config.get ("print_core_comments",False):
         print_comments_by_label(label="Jamming")
 
+    # Acumuladores numéricos
+    sum_r = sumsq_r = 0.0
+    sum_i = sumsq_i = 0.0
+    count = 0
     train_set, val_set = [], []
+
     label_to_id = {label: i for i, label in enumerate(class_labels)}
     print("Enumeración de las clases: " + str(label_to_id))
 
@@ -209,6 +195,12 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                     if raw is None:
                         print(f"Signal: {sig_id} es None")
                         continue
+                    max_samples = 5_000_000
+                    if len(raw) > max_samples:
+                        print(f"✂️ Recortando señal {sig_id}: {len(raw)} muestras -> {max_samples}")
+                        # Elige un fragmento aleatorio de la señal original
+                        start = np.random.randint(0, len(raw) - max_samples)
+                        raw = raw[start:start+max_samples]
 
                     # Espectrograma original (sin normalizar, sin resamplear)
                     if config.get("generate_spectrograms", False):
@@ -248,6 +240,13 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                             "label": label_to_id[label]
                         })
                         if target_set is train_set:
+                            #Sacamos datos para normalizar solo en el caso de train
+                            real, imag = frag[0], frag[1]
+                            sum_r   += real.sum()
+                            sumsq_r += np.square(real).sum()
+                            sum_i   += imag.sum()
+                            sumsq_i += np.square(imag).sum()
+                            count  += real.size      # = fragment_size
                             fragment_count_train[label] += 1
                         else:
                             fragment_count_val[label] += 1
@@ -263,6 +262,18 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                 except Exception as e:
                     print(f"❌ Error con señal {sig['_id']}: {e}")
                     continue
+
+    # Calcular mean/std globales
+    mean_r = sum_r / count;  mean_i = sum_i / count
+    var_r  = (sumsq_r - count * mean_r**2)/(count-1)
+    var_i  = (sumsq_i - count * mean_i**2)/(count-1)
+    std_r, std_i = np.sqrt(var_r), np.sqrt(var_i)
+
+    #Normalizar los fragmentos
+    if config.get("norm_fragments", False):
+        for dataset in (train_set, val_set):
+            for item in dataset:
+                item["signal"] = normalize_frag(item["signal"], mean_r, std_r, mean_i, std_i)
 
     # 💾 Guardar .pkl en la ruta especificada
     with open(os.path.join(output_path, f"train_dataset_{num_signals_per_class}_per_class_step_{step}.pkl"), "wb") as f:
