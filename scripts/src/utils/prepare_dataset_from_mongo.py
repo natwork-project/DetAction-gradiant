@@ -32,6 +32,7 @@ def normalize_signal(signal: np.ndarray) -> np.ndarray:
     norm_imag = 2 * (imag - imag.min()) / (imag.max() - imag.min()) - 1
     return (norm_real + 1j * norm_imag).astype(np.complex64)
 
+
 def normalize_frag(frag, μr, σr, μi, σi):
     real = (frag[0] - μr) / (σr + 1e-6)
     imag = (frag[1] - μi) / (σi + 1e-6)
@@ -42,7 +43,7 @@ def load_signal_file(path: str, datatype: str) -> np.ndarray:
     print(f"Datatype: {datatype}")
     try:
         if datatype in ["cf32", "cf32_le", "cf32le"]:
-            # Forzamos complex64 (por si acaso)
+            # Forzamos complex64
             return np.fromfile(path, dtype=np.complex64).astype(np.complex64)
         elif datatype in ["cf64", "cf64_le"]:
             # Bajamos de complex128 a complex64
@@ -56,6 +57,7 @@ def load_signal_file(path: str, datatype: str) -> np.ndarray:
     except Exception as e:
         print(f"❌ Error loading {path}: {e}")
         return None
+
 
 def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float) -> np.ndarray:
     """
@@ -195,7 +197,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                     if raw is None:
                         print(f"Signal: {sig_id} es None")
                         continue
-                    max_samples = 5_000_000
+                    max_samples = 20_000_000
                     if len(raw) > max_samples:
                         print(f"✂️ Recortando señal {sig_id}: {len(raw)} muestras -> {max_samples}")
                         # Elige un fragmento aleatorio de la señal original

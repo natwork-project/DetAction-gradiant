@@ -10,8 +10,8 @@ num_signals_per_class: 156
 fragments_per_signal: 100
 sample_rate: 40000000
 filter_by_comment: false
-norm_signal : false
-norm_fragments: true
+norm_signal : true
+norm_fragments: false
 step: 0.8
 
 model_params:

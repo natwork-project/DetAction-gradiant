@@ -55,6 +55,11 @@ def validate_model(model, val_loader, loss_fn, device, threshold):
     # Matriz de confusión
     cm = confusion_matrix(all_labels, preds)
 
+    #DEBUG
+    print("all_labels NaN?", np.isnan(all_labels).any())
+    print("all_probs NaN?", np.isnan(all_probs).any())
+    print("all_probs", all_probs[:10])
+
     # ROC y AUC
     fpr, tpr, _ = roc_curve(all_labels, all_probs)
     roc_auc = auc(fpr, tpr)

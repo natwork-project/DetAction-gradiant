@@ -7,5 +7,4 @@ docker run --rm -it --gpus all --name jpose_natwork \
   harbor.gradiant.org/com-natwork-pr-01531/natwork_poetrydeps:mlflow_deps \
   bash -c "cd /app && \
            export PYTHONPATH=/app && \
-           poetry run python /app/NATWORK/scripts/src/utils/prepare_dataset_from_mongo.py && \
-           exec bash"
+           poetry run python /app/NATWORK/scripts/src/utils/prepare_dataset_from_mongo.py"
