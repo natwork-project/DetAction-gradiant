@@ -95,6 +95,8 @@ def fft_and_fragment(signal: np.ndarray, fragment_size: int, step: float = 1.0) 
         raise ValueError("step must be greater than 0.")
 
     signal_fft = np.fft.fft(signal)
+
+    #Quedarme solo con los 20MHz centrales, el resto es ruido
     real_imag = np.stack([np.real(signal_fft), np.imag(signal_fft)], axis=0).astype(np.float32)
     num_samples = real_imag.shape[1]
 
