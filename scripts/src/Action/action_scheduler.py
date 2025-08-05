@@ -70,3 +70,42 @@ class OptimizedScheduler(Scheduler):
         pass
 
 if __name__ == "__main__":
+    import numpy as np
+
+    num_users = 3
+    num_prbs = 6
+    n_slots = 5
+
+    # Inicialización fija para el primer slot
+    user_rates = np.array([8, 15, 6])
+    snr_prbs = np.array([10, 25, 8, 22, 14, 16])
+
+    scheduler = SimpleScheduler(num_users, user_rates, num_prbs, snr_prbs)
+
+    for slot in range(n_slots):
+        # Simulamos cambios aleatorios en SNR y tasas
+        user_rates = np.random.randint(5, 20, size=num_users)
+        snr_prbs = np.random.randint(5, 30, size=num_prbs)
+        # Simulamos jamming: cada PRB tiene un 30% de probabilidad de estar jammeado
+        jamming_mask = np.random.rand(num_prbs) < 0.3
+
+        # Actualizamos parámetros del scheduler para este slot
+        scheduler.update_params(jamming_mask, num_users, user_rates, snr_prbs)
+
+        print(f"\n--- Slot {slot + 1} ---")
+        print(f"User rates: {user_rates}")
+        print(f"SNRs: {snr_prbs}")
+        print(f"PRBs con jamming: {np.where(jamming_mask)[0]}")
+
+        # Asignación
+        assignments = scheduler.schedule()
+
+        print("Asignación de PRBs a usuarios:")
+        for user, prbs in assignments.items():
+            prb_list = [int(x) for x in prbs]
+            print(f"  Usuario {user}: PRBs asignados -> {prb_list}")
+
+        # Puedes pausar para ver cada slot
+        # input("Pulsa Enter para el siguiente slot...")
+
+    print("\nSimulación completada.")
