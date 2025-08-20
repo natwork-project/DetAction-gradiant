@@ -103,7 +103,7 @@ def fft_and_fragment(signal: np.ndarray, fragment_size: int, step: float = 1.0) 
     if num_samples < fragment_size:
         return []
     if int(step) == 1:
-        return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, step * fragment_size)]
+        return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, int(step * fragment_size))]
 
     return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, int(step * fragment_size))]
 
@@ -208,8 +208,8 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
 
                     # Espectrograma original (sin normalizar, sin resamplear)
                     if config.get("generate_spectrograms", False):
-                        plot_spectrum(raw, sig_rate, f"Original ({label})", str(sig_id), config["images_path"])
-                        plot_spectrogram(raw, sig_rate, f"Original ({label})", str(sig_id), config["images_path"])
+                        plot_spectrum(raw, sig_rate, f"Original ({label})", str(sig_id),  config["images_path"]+"/Captures")
+                        #plot_spectrogram(raw, sig_rate, f"Original ({label})", str(sig_id), config["images_path"]+"/Captures")
 
 
                     # Resampleo si es necesario (pilla un trozo de la señal en tiempo, si el jamming no lo cubre todo, puede estar cogiendo sin jamming, pero te aseguras el número de fragmentos por señal de Mongo)
@@ -224,8 +224,8 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
 
                     # Espectrograma tras resampleo
                     if config.get("generate_spectrograms", False):
-                        plot_spectrum(resampled_sig, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
-                        plot_spectrogram(resampled_sig, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"])
+                        plot_spectrum(resampled_sig, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"]+"/Captures")
+                        #plot_spectrogram(resampled_sig, sample_rate, f"Resampleada ({label})", str(sig_id), config["images_path"]+"/Captures")
                     
                     if config.get("norm_signal", False):
                         norm = normalize_signal(resampled_sig)
@@ -260,8 +260,8 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         for idx, frag in enumerate(fragments[:3]):
                             fft_complex = frag[0] + 1j * frag[1]  # reconstrucción espectral
                             signal_recon = np.fft.ifft(fft_complex)
-                            plot_spectrum(signal_recon, sample_rate, f"Fragmento ({label})", str(sig_id), config["images_path"], fragment_idx=idx)
-                            plot_spectrogram(signal_recon, sample_rate, f"Fragmento ({label})", str(sig_id), config["images_path"], fragment_idx=idx)
+                            #plot_spectrum(signal_recon, sample_rate, f"Fragmento ({label})", str(sig_id), config["images_path"]+"/Captures", fragment_idx=idx)
+                            #plot_spectrogram(signal_recon, sample_rate, f"Fragmento ({label})", str(sig_id), config["images_path"]+"/Captures", fragment_idx=idx)
 
                 except Exception as e:
                     print(f"❌ Error con señal {sig['_id']}: {e}")

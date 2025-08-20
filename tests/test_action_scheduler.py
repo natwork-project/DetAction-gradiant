@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from NATWORK.scripts.src.scheduler import SimpleScheduler
+from NATWORK.scripts.src.Action.action_scheduler import SimpleScheduler
 
 def test_scheduler_init_and_update():
     num_users = 3

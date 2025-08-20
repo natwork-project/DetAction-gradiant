@@ -6,11 +6,11 @@ epochs: 150
 learning_rate: 0.001
 threshold: 0.5
 
-num_signals_per_class: 156
+num_signals_per_class: 5
 fragments_per_signal: 100
 sample_rate: 40000000
 filter_by_comment: false
-norm_signal : true
+norm_signal : false
 norm_fragments: false
 step: 0.8
 
@@ -30,7 +30,7 @@ results_path: "NATWORK/scripts/results"
 images_path: "NATWORK/Images"
 
 #Debug:
-generate_spectrograms: false
+generate_spectrograms: true
 print_core_comments: false
 
 

@@ -79,7 +79,7 @@ def prepare_synthetic_dataset(config: dict, class_labels: List[str], train_split
         for i in range(num_signals_per_class):
             # ⚙️ Generar señal según clase
             if label == "jamming":
-                raw = generate_chirp(20e6, duration, f_center=4e6, bw=8e6, shape="linear", snr_db=80)
+                raw = generate_chirp(20e6, duration, f_center=0, bw=10e6, shape="linear", snr_db=80)
                 signal = resample_full_signal(raw, 20e6, fs)
             elif label == "Noise":
                 raw = generate_white_noise(20e6, duration, power=1.0)
@@ -90,7 +90,7 @@ def prepare_synthetic_dataset(config: dict, class_labels: List[str], train_split
             if config.get("generate_spectrograms", False):
                 plot_spectrum(raw, 20e6, f"Sintético - {label} - Original", f"{label}_{i}", config["images_path"]+"/Synthetic")
                 plot_spectrum(signal, fs, f"Sintético - {label} - Resampled", f"{label}_{i}", config["images_path"]+"/Synthetic")
-                plot_spectrogram(signal, fs, f"Sintético - {label} - Resampled", f"{label}_{i}", config["images_path"]+"/Synthetic")
+                #plot_spectrogram(signal, fs, f"Sintético - {label} - Resampled", f"{label}_{i}", config["images_path"]+"/Synthetic")
 
             norm = normalize_signal(signal)
             fragments = fft_and_fragment(norm, fragment_size)
@@ -111,8 +111,8 @@ def prepare_synthetic_dataset(config: dict, class_labels: List[str], train_split
             if config.get("generate_spectrograms", False):
                 for idx, frag in enumerate(fragments):
                     recon = np.fft.ifft(frag[0] + 1j * frag[1])
-                    plot_spectrum(recon, fs/len(fragments), f"Sintético - {label} Fragmento", f"{label}_{i}", config["images_path"]+"/Synthetic", fragment_idx=idx)
-                    plot_spectrogram(recon, fs/len(fragments), f"Sintético - {label} Fragmento", f"{label}_{i}", config["images_path"]+"/Synthetic", fragment_idx=idx)
+                    #plot_spectrum(recon, fs/len(fragments), f"Sintético - {label} Fragmento", f"{label}_{i}", config["images_path"]+"/Synthetic", fragment_idx=idx)
+                    #plot_spectrogram(recon, fs/len(fragments), f"Sintético - {label} Fragmento", f"{label}_{i}", config["images_path"]+"/Synthetic", fragment_idx=idx)
 
     with open(os.path.join(output_path, f"synt_train_dataset_{num_signals_per_class}_per_class.pkl"), "wb") as f:
         pickle.dump(train_set, f)

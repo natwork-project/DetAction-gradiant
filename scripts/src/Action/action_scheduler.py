@@ -11,18 +11,21 @@ class Scheduler:
         self.jamming_mask = np.zeros(self.total_num_prbs, dtype=bool)
 
     def update_params(self, new_jamming_mask, new_num_users, new_user_rates, new_snr_prbs):
-        # Comprobación 1: Tamaño del jamming_mask
         if len(new_jamming_mask) != self.total_num_prbs:
-            raise ValueError(f"El tamaño de 'jamming_mask' ({len(new_jamming_mask)}) debe ser igual a 'total_num_prbs' ({self.total_num_prbs})")
-        # Comprobación 2: Tamaño de user_rates
+            raise ValueError("jamming_mask tamaño incorrecto (debe ser num_prbs)")
+
         if len(new_user_rates) != new_num_users:
-            raise ValueError(f"El tamaño de 'user_rates' ({len(new_user_rates)}) debe ser igual a 'num_users' ({new_num_users})")
-        # Comprobación 3: Tamaño de snr_prbs
-        if len(new_snr_prbs) != self.total_num_prbs:
-            raise ValueError(f"El tamaño de 'snr_prbs' ({len(new_snr_prbs)}) debe ser igual a 'total_num_prbs' ({self.total_num_prbs})")
-        # (Opcional) Comprobar que no hay más usuarios que PRBs
-        if new_num_users > self.total_num_prbs:
-            print("ADVERTENCIA: Hay más usuarios que PRBs disponibles.")
+            raise ValueError("user_rates tamaño incorrecto (debe ser num_users)")
+
+        # snr_prbs puede ser (P,) o (U,P)
+        if new_snr_prbs.ndim == 1:
+            if len(new_snr_prbs) != self.total_num_prbs:
+                raise ValueError("snr_prbs 1D debe tener longitud = num_prbs")
+        elif new_snr_prbs.ndim == 2:
+            if new_snr_prbs.shape != (new_num_users, self.total_num_prbs):
+                raise ValueError("snr_prbs 2D debe ser (num_users, num_prbs)")
+        else:
+            raise ValueError("snr_prbs debe ser 1D o 2D")
 
         # Si todo es correcto, actualiza los valores
         self.jamming_mask = new_jamming_mask
@@ -39,26 +42,50 @@ class Scheduler:
 
 class SimpleScheduler(Scheduler):
     def schedule(self):
-        # 1. Descartar PRBs jammeados
+        # Descartar PRBs jammeados
         available_prbs_idx = np.where(~self.jamming_mask)[0]  # Índices de PRBs no jammeados
 
         if len(available_prbs_idx) == 0:
             # No hay PRBs libres, no se puede asignar nada
             return {}
 
-        # 2. Ordenar PRBs por SNR (mayor SNR primero)
-        prb_snr = self.snr_prbs[available_prbs_idx]
-        sorted_prbs = available_prbs_idx[np.argsort(prb_snr)[::-1]]  # Índices ordenados
-
-        # 3. Ordenar usuarios por tasa demandada (mayor primero)
+        # Ordenar usuarios por tasa demandada (mayor primero)
         sorted_users = np.argsort(self.user_rates)[::-1]
 
-        # 4. Asignar PRBs a usuarios (Round Robin sobre usuarios ordenados)
+        # Asignar PRBs a usuarios (Round Robin sobre usuarios ordenados)
         assignments = {user: [] for user in range(self.num_users)}
 
-        for i, prb in enumerate(sorted_prbs):
-            user = sorted_users[i % self.num_users]
-            assignments[user].append(prb)
+        # Caso 1: snr_prbs 1D (común)
+        if self.snr_prbs.ndim == 1:
+            prb_snr = self.snr_prbs[available_prbs_idx]
+            prbs_sorted = available_prbs_idx[np.argsort(prb_snr)[::-1]]
+            for i, prb in enumerate(prbs_sorted):
+                u = sorted_users[i % self.num_users]
+                assignments[u].append(int(prb))
+            return assignments
+
+        # Caso 2: snr_prbs 2D (por UE y PRB)
+        used = set()
+        # Submatriz sólo de PRBs libres: shape (U, PRB)
+        snr_sub = self.snr_prbs[:, available_prbs_idx]
+
+        # Round Robin: para cada usuario, elige su mejor PRB libre
+        keep = True
+        while keep:
+            keep = False
+            for u in sorted_users:
+                remaining_mask = np.array([p not in used for p in available_prbs_idx])
+                if not remaining_mask.any():
+                    break
+                s = snr_sub[u, :]
+                s_masked = np.where(remaining_mask, s, -np.inf)
+                best_local = int(np.argmax(s_masked))
+                if np.isneginf(s_masked[best_local]):
+                    continue
+                prb_global = int(available_prbs_idx[best_local])
+                assignments[u].append(prb_global)
+                used.add(prb_global)
+                keep = True
 
         return assignments  # Diccionario: usuario -> lista de PRBs asignados
 
@@ -104,8 +131,5 @@ if __name__ == "__main__":
         for user, prbs in assignments.items():
             prb_list = [int(x) for x in prbs]
             print(f"  Usuario {user}: PRBs asignados -> {prb_list}")
-
-        # Puedes pausar para ver cada slot
-        # input("Pulsa Enter para el siguiente slot...")
 
     print("\nSimulación completada.")
