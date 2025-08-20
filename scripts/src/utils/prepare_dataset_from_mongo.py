@@ -5,6 +5,7 @@ import os
 import random
 import numpy as np
 import pickle
+import re
 from pymongo import MongoClient
 from fractions import Fraction
 from scipy.signal import resample_poly
@@ -89,33 +90,193 @@ def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float) -
     return resampled
 
 
-def fft_and_fragment(signal: np.ndarray, fragment_size: int, step: float = 1.0) -> List[np.ndarray]:
-    """Aplica FFT y divide en fragmentos 2xN (real, imag)."""
+def fft_and_fragment(signal: np.ndarray,
+                     fragment_size: int,
+                     step: float = 1.0,
+                     central_fraction: float = 1.0,
+                     debug: bool = False,
+                     dbg_tag: str = "") -> List[np.ndarray]:
+    """
+    FFT -> (opcional) recorte a banda central (central_fraction de [0,1]) -> fragmentos 2xN.
+    'central_fraction' = 1.0 => toda la captura; 0<cf<1 => ventana central ±(cf*SR)/2.
+    """
     if step <= 0:
         raise ValueError("step must be greater than 0.")
 
-    signal_fft = np.fft.fft(signal)
+    if debug:
+        print(f"[fft_and_fragment] {dbg_tag} | len(signal)={len(signal)} "
+              f"frag={fragment_size} step={step} cf={central_fraction}")
 
-    #Quedarme solo con los 20MHz centrales, el resto es ruido
-    real_imag = np.stack([np.real(signal_fft), np.imag(signal_fft)], axis=0).astype(np.float32)
+    # Comprobaciones rápidas
+    if not np.isfinite(signal).all():
+        if debug:
+            n_bad = np.size(signal) - np.isfinite(signal).sum()
+            print(f"[fft_and_fragment][WARN] {dbg_tag} | señal con {n_bad} valores no finitos")
+        # no salimos aquí porque ya validas antes; si quieres, haz return []
+
+    # FFT y centrado
+    spec = np.fft.fft(signal)
+    spec = np.fft.fftshift(spec)  # DC en el centro
+    N = spec.shape[0]
+
+    if debug:
+        max_mag = float(np.max(np.abs(spec))) if N > 0 else 0.0
+        print(f"[fft_and_fragment] {dbg_tag} | N_fft={N} max|spec|={max_mag:.3e}")
+
+    # Recorte central
+    applied_crop = False
+    if central_fraction < 1.0:
+        cf = max(0.0, min(1.0, float(central_fraction)))
+        k_raw = int(round(cf * N))
+        k = max(k_raw, fragment_size)  # asegúrate de poder sacar al menos un frag
+        k = min(k, N)
+        start = (N - k) // 2
+        end = start + k
+        spec = spec[start:end]
+        applied_crop = True
+        if debug:
+            print(f"[fft_and_fragment] {dbg_tag} | crop central: "
+                  f"cf_in={central_fraction} cf_clamped={cf} k_raw={k_raw} "
+                  f"-> k={k} window=[{start}:{end}]")
+
+    # Preparación 2xN
+    real_imag = np.stack([np.real(spec), np.imag(spec)], axis=0).astype(np.float32)
     num_samples = real_imag.shape[1]
 
     if num_samples < fragment_size:
+        if debug:
+            print(f"[fft_and_fragment][WARN] {dbg_tag} | num_samples={num_samples} < fragment_size={fragment_size} "
+                  f"(applied_crop={applied_crop}) -> 0 fragmentos")
         return []
-    if int(step) == 1:
-        return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, int(step * fragment_size))]
 
-    return [real_imag[:, i:i + fragment_size] for i in range(0, num_samples - fragment_size + 1, int(step * fragment_size))]
+    # Stride (solape)
+    stride = max(1, int(step * fragment_size))
+    if debug:
+        n_frags = 1 + (num_samples - fragment_size) // stride
+        print(f"[fft_and_fragment] {dbg_tag} | num_samples={num_samples} stride={stride} "
+              f"-> n_frags={n_frags}")
+
+    # Construye fragmentos
+    frags = [real_imag[:, i:i + fragment_size]
+             for i in range(0, num_samples - fragment_size + 1, stride)]
+
+    if debug:
+        # Un pequeño checksum para ver que no son todo ceros
+        if frags:
+            max0 = float(np.max(np.abs(frags[0])))
+            max_last = float(np.max(np.abs(frags[-1])))
+            print(f"[fft_and_fragment] {dbg_tag} | frag0_max={max0:.3e} fragLast_max={max_last:.3e}")
+        else:
+            print(f"[fft_and_fragment] {dbg_tag} | sin fragmentos (inconsistente con cálculo previo)")
+
+    return frags
+
+
+def _day_from_iso(s):
+    if not s: return None
+    d = str(s)[:10]
+    return d if len(d)==10 and d[4]=="-" and d[7]=="-" else None
+
+def _parse_float_safe(x):
+    try:
+        return float(x)
+    except Exception:
+        return None
+
+def collect_candidates(collection, class_labels, exclude_days=None, filter_combined=False):
+    """
+    Devuelve: dict[label] -> lista de entradas compactas
+      entrada = {"_id": str, "datatype": str, "sig_rate": float, "bw_ratio": float en (0,1]}
+    Reglas:
+      - Excluye documentos cuyo capture[0].core:datetime esté en exclude_days.
+      - Para cada label de interés, extrae BW:
+          preferencia signal:detail.bandwidth; fallback (upper - lower)
+        bw_ratio = 1.0 si no hay BW o si BW/SR >= 0.95
+        bw_ratio = BW/SR si 0 < BW/SR < 1
+      - Si filter_combined y label=="jamming": exige comentario que case con
+        ^(real 5G signal mixed with jamming|5g + jamming) (case-insensitive).
+    """
+    exclude_days = set(exclude_days or [])
+    projection = {
+        "_id": 1,
+        "metadata.global.core:sample_rate": 1,
+        "metadata.global.core:datatype": 1,
+        "metadata.captures": 1,
+        "metadata.annotations": 1,
+    }
+    docs = collection.find({}, projection)
+
+    by_label = {lab: [] for lab in class_labels}
+    for doc in docs:
+        meta = doc.get("metadata", {})
+        g = meta.get("global", {})
+        anns = meta.get("annotations", []) or []
+        caps = meta.get("captures", []) or []
+        cap0 = caps[0] if caps else {}
+        day = _day_from_iso(cap0.get("core:datetime"))
+        if day and day in exclude_days:
+            continue
+
+        sr = _parse_float_safe(g.get("core:sample_rate"))
+        dt = g.get("core:datatype")
+        if sr is None:  # sin SR no podemos normalizar BW → usa todo
+            sr = 1.0
+
+        for label in class_labels:
+            # ¿existe esa etiqueta en el doc?
+            cand_anns = [a for a in anns
+                         if isinstance(a, dict)
+                         and str(a.get("core:label","")).strip().lower() == label.strip().lower()]
+            if not cand_anns:
+                continue
+
+            # si piden filtro por comentario (solo jamming)
+            if filter_combined and label.strip().lower() == "jamming":
+                r = re.compile(r"^(real 5G signal mixed with jamming|5g + jamming)", re.I)
+                cand_anns = [a for a in cand_anns if r.search(str(a.get("core:comment","")) or "")]
+                if not cand_anns:
+                    continue
+
+            # intenta BW de la primera anotación que lo tenga
+            bw_hz = None
+            for a in cand_anns:
+                detail = a.get("signal:detail", {}) or {}
+                bw_hz = _parse_float_safe(detail.get("bandwidth"))
+                if bw_hz is None:
+                    lo = _parse_float_safe(a.get("core:freq_lower_edge"))
+                    hi = _parse_float_safe(a.get("core:freq_upper_edge"))
+                    if lo is not None and hi is not None and hi > lo:
+                        bw_hz = hi - lo
+                if bw_hz is not None:
+                    break
+
+            if bw_hz is None:
+                bw_ratio = 1.0
+            else:
+                r = bw_hz / sr if sr > 0 else 1.0
+                if r >= 0.95 or r <= 0:
+                    bw_ratio = 1.0
+                else:
+                    bw_ratio = max(0.0, min(1.0, r))
+
+            by_label[label].append({
+                "_id": str(doc["_id"]),
+                "datatype": dt,
+                "sig_rate": float(sr),
+                "bw_ratio": float(bw_ratio),
+            })
+    return by_label
 
 
 def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.80):
     # ⚙️ Parámetros extraídos del YAML
     num_signals_per_class = config["num_signals_per_class"]
+    class_limits = config.get("num_signals_per_class_by_label", {}) or {}
     signal_length = config["input_samples"] * config["fragments_per_signal"]
     fragment_size = config["input_samples"]
     sample_rate = config["sample_rate"]
     output_path = project_path(config["data_path"])  # <- ruta de salida desde config.yaml
-    step = fs = config.get("step", 1.0)
+    step = config.get("step", 1.0)
     print(step)
 
     os.makedirs(output_path, exist_ok=True)
@@ -124,44 +285,17 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     client = MongoClient("mongodb://mongo:27017")
     collection = client["signaldb"]["sigmf"]
 
-    select_fields = {
-        "_id": 1,
-        "metadata.annotations.core:label": 1,
-        "metadata.annotations.core:sample_count": 1,
-        "metadata.global.core:sample_rate": 1,
-        "metadata.global.core:datatype": 1
-    }
-
     filter_combined = config.get("filter_by_comment", False)
-    signals_by_class = {}
-
+    EXCLUDE_DAYS = {"2023-03-01"}  # ajustable
+    signals_by_class = collect_candidates(
+        collection,
+        class_labels,
+        exclude_days=EXCLUDE_DAYS,
+        filter_combined=filter_combined
+    )
     for label in class_labels:
-        if filter_combined and label.lower() == "jamming":
-            query = {
-                "metadata.annotations": {
-                    "$elemMatch": {
-                         "core:label": {
-                            "$regex": "^jamming$",
-                            "$options": "i"
-                        },
-                        "core:comment": {
-                            "$regex": "^(real 5G signal mixed with jamming|5g + jamming)",
-                            "$options": "i"
-                        }
-                    }
-                }
-            }
-        else:
-            query = {
-                "metadata.annotations.core:label": {
-                    "$regex": f"^{label}$",
-                    "$options": "i"
-                }
-            }
+        print(f"🔎 {len(signals_by_class[label])} señales candidatas para clase '{label}' (tras filtros)")
 
-        signals = list(collection.find(query, select_fields))
-        print(f"🔎 {len(signals)} señales encontradas para clase '{label}'")
-        signals_by_class[label] = signals
     
     if config.get ("print_core_comments",False):
         print_comments_by_label(label="Jamming")
@@ -181,7 +315,10 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     for label in class_labels:
         entries = signals_by_class[label]
         print(f"🚨 Señales de {label} disponibles en total: {len(entries)}")
-        selected = random.sample(entries, min(len(entries), num_signals_per_class))
+        n_per_class = int(class_limits.get(label, num_signals_per_class))
+        print(f"🧮 Quiero {n_per_class} señales para la clase '{label}' (disp:{len(entries)})")
+        selected = random.sample(entries, min(len(entries), n_per_class))
+
         train_len = int(len(selected) * train_split)
         train_ids = selected[:train_len]
         val_ids = selected[train_len:]
@@ -190,15 +327,17 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
             for sig in subset:
                 try:
                     sig_id = sig["_id"]
-                    sig_rate = float(sig["metadata"]["global"]["core:sample_rate"])
+                    sig_rate = float(sig["sig_rate"])
+                    datatype = sig["datatype"]
+                    central_fraction = float(sig["bw_ratio"])  # 1.0=toda; <1.0=banda central
                     sigmf_path = f"/data/db/{sig_id}.sigmf-data"
-                    raw = load_signal_file(sigmf_path, datatype=sig["metadata"]["global"]["core:datatype"])
-                    
-                    #Para ver la pinta que tiene
-                    print(f"🔍{label} - ID {sig_id} - min: {np.min(raw)}, max: {np.max(raw)}, len: {len(raw)}, rate: {sig_rate}")
+                    raw = load_signal_file(sigmf_path, datatype=datatype)
                     if raw is None:
-                        print(f"Signal: {sig_id} es None")
+                        print(f"Signal: {sig_id} es None o tipo no soportado ({datatype})")
                         continue
+
+                    print(f"🔍{label} - ID {sig_id} - min: {np.min(raw)}, max: {np.max(raw)}, len: {len(raw)}, rate: {sig_rate}")
+
                     max_samples = 20_000_000
                     if len(raw) > max_samples:
                         print(f"✂️ Recortando señal {sig_id}: {len(raw)} muestras -> {max_samples}")
@@ -236,7 +375,16 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         print(f"⚠️ Señal con valores no finitos tras normalización: {sig_id}")
                         continue
 
-                    fragments = fft_and_fragment(norm, fragment_size,step=step)
+                    debug_fft = bool(config.get("debug_fft", False))
+                    dbg_tag = f"{label}:{sig_id}"
+                    fragments = fft_and_fragment(
+                        norm,
+                        fragment_size,
+                        step=step,
+                        central_fraction=central_fraction,
+                        debug=debug_fft,
+                        dbg_tag=dbg_tag
+                    )
                     for frag in fragments:
                         target_set.append({
                             "id": str(sig_id),
@@ -264,14 +412,17 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                             #plot_spectrogram(signal_recon, sample_rate, f"Fragmento ({label})", str(sig_id), config["images_path"]+"/Captures", fragment_idx=idx)
 
                 except Exception as e:
-                    print(f"❌ Error con señal {sig['_id']}: {e}")
+                    print(f"❌ Error con señal {sig_id}: {e}")
                     continue
 
     # Calcular mean/std globales
-    mean_r = sum_r / count;  mean_i = sum_i / count
-    var_r  = (sumsq_r - count * mean_r**2)/(count-1)
-    var_i  = (sumsq_i - count * mean_i**2)/(count-1)
-    std_r, std_i = np.sqrt(var_r), np.sqrt(var_i)
+    if count > 1:
+        mean_r = sum_r / count;  mean_i = sum_i / count
+        var_r  = (sumsq_r - count * mean_r**2)/(count-1)
+        var_i  = (sumsq_i - count * mean_i**2)/(count-1)
+        std_r, std_i = np.sqrt(var_r), np.sqrt(var_i)
+    else:
+        mean_r = mean_i = std_r = std_i = 0.0
 
     #Normalizar los fragmentos
     if config.get("norm_fragments", False):

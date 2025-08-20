@@ -6,7 +6,10 @@ epochs: 150
 learning_rate: 0.001
 threshold: 0.5
 
-num_signals_per_class: 5
+num_signals_per_class: 156
+num_signals_per_class_by_label:
+  "5G": 156
+  "jamming": 301
 fragments_per_signal: 100
 sample_rate: 40000000
 filter_by_comment: false
@@ -30,7 +33,8 @@ results_path: "NATWORK/scripts/results"
 images_path: "NATWORK/Images"
 
 #Debug:
-generate_spectrograms: true
+generate_spectrograms: false
 print_core_comments: false
+debug_fft: true
 
 
