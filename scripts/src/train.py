@@ -12,7 +12,7 @@ from utils.signal_dataset_fft import SignalDatasetFFT
 from utils.config import load_config
 from NATWORK.scripts.src.train_one_epoch import train_one_epoch
 from NATWORK.scripts.src.validate_model import validate_model
-from NATWORK.scripts.src.utils.count_dataset_samples import count_dataset_samples
+from NATWORK.scripts.src.utils.ExploreDB.count_dataset_samples import count_dataset_samples
 
 def project_path(relative: str) -> str:
     """Devuelve la ruta absoluta basada en PROJECT_ROOT o el directorio actual."""
@@ -145,7 +145,7 @@ def run():
         mlflow.log_param("channels", str(config["model_params"]["channels"]))
         mlflow.log_param("dropout", str(config["model_params"]["dropout"]))
         mlflow.log_param("sample_rate", config["sample_rate"])
-        mlflow.log_param ("normalization", config["norm_signal"])
+        mlflow.log_param ("normalization", config["norm_fragments"])
 
         # Cargar modelo CNN
         model = CNN_4l_stride_2d_fft_finetuning(
@@ -156,8 +156,8 @@ def run():
         ).to(device)
 
         # Cargar datasets preprocesados
-        train_dataset = SignalDatasetFFT(f"{data_path}/train_dataset_{num_signals_per_class}_per_class_step_{step}.pkl")
-        val_dataset = SignalDatasetFFT(f"{data_path}/val_dataset_{num_signals_per_class}_per_class_step_{step}.pkl")
+        train_dataset = SignalDatasetFFT(f"{data_path}/train_dataset_step_{step}.pkl")
+        val_dataset = SignalDatasetFFT(f"{data_path}/val_dataset_step_{step}.pkl")
 
         # Estadísticas y distribución de clases
         dataset_summary_path = f"{results_path}/dataset_summary.txt"

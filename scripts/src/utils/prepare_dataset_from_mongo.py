@@ -272,7 +272,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     # ⚙️ Parámetros extraídos del YAML
     num_signals_per_class = config["num_signals_per_class"]
     class_limits = config.get("num_signals_per_class_by_label", {}) or {}
-    signal_length = config["input_samples"] * config["fragments_per_signal"]
+    #signal_length = config["input_samples"] * config["fragments_per_signal"]
     fragment_size = config["input_samples"]
     sample_rate = config["sample_rate"]
     output_path = project_path(config["data_path"])  # <- ruta de salida desde config.yaml
@@ -431,9 +431,9 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                 item["signal"] = normalize_frag(item["signal"], mean_r, std_r, mean_i, std_i)
 
     # 💾 Guardar .pkl en la ruta especificada
-    with open(os.path.join(output_path, f"train_dataset_{num_signals_per_class}_per_class_step_{step}.pkl"), "wb") as f:
+    with open(os.path.join(output_path, f"train_dataset_step_{step}.pkl"), "wb") as f:
         pickle.dump(train_set, f)
-    with open(os.path.join(output_path, f"val_dataset_{num_signals_per_class}_per_class_step_{step}.pkl"), "wb") as f:
+    with open(os.path.join(output_path, f"val_dataset_step_{step}.pkl"), "wb") as f:
         pickle.dump(val_set, f)
 
     print(f"✅ Guardados {len(train_set)} fragmentos de entrenamiento y {len(val_set)} de validación en '{output_path}'")
@@ -445,10 +445,9 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
 
 if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
-    num_signals_per_class = config["num_signals_per_class"]
     step = config["step"]
     filter_combined = config.get("filter_by_comment", False)
-    log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_{num_signals_per_class}_per_class_step_{step}_comment_filter_{filter_combined}.log")
+    log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_step_{step}.log")
     print(f"\n Archivo de log guardado en: {log_path}")
     start_time = time.time()
     with open(log_path, "w") as f:

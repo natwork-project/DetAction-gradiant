@@ -48,7 +48,7 @@ if __name__ == "__main__":
     data_path = project_path(config["data_path"])
 
     ### ----------- TRAIN DATASET ----------- ###
-    train_path = os.path.join(data_path, f"train_dataset_{num_signals_per_class}_per_class.pkl")
+    train_path = os.path.join(data_path, f"train_dataset_step_{step}.pkl")
     train_dataset = SignalDatasetFFT(train_path)
 
     print(f"✅ Train dataset cargado con {len(train_dataset)} muestras")
@@ -68,7 +68,7 @@ if __name__ == "__main__":
     print(f" - Labels: {first_train_batch['label'].tolist()}")
 
     ### ----------- VAL DATASET ----------- ###
-    val_path = os.path.join(data_path, f"val_dataset_{num_signals_per_class}_per_class.pkl")
+    val_path = os.path.join(data_path, f"val_dataset_step_{step}.pkl")
     val_dataset = SignalDatasetFFT(val_path)
 
     print(f"\n✅ Validation dataset cargado con {len(val_dataset)} muestras")

@@ -46,8 +46,9 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
             kernel_size=(1, kernel[0]),
             stride=(1, stride[0]),
             padding=(0, padding[0]),
-            bias=True,
+            bias=False   # bias=False cuando usas BN
         )
+        self.bn1 = torch.nn.BatchNorm2d(n_channels[0])
         self.a1 = torch.nn.ReLU()
 
         self.conv2 = torch.nn.Conv2d(
@@ -56,8 +57,9 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
             kernel_size=(1, kernel[1]),
             stride=(1, stride[1]),
             padding=(0, padding[1]),
-            bias=True,
+            bias=False
         )
+        self.bn2 = torch.nn.BatchNorm2d(n_channels[1])
         self.a2 = torch.nn.ReLU()
 
         self.conv3 = torch.nn.Conv2d(
@@ -66,8 +68,9 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
             kernel_size=(1, kernel[2]),
             stride=(1, stride[2]),
             padding=(0, padding[2]),
-            bias=True,
+            bias=False
         )
+        self.bn3 = torch.nn.BatchNorm2d(n_channels[2])
         self.a3 = torch.nn.ReLU()
 
         self.conv4 = torch.nn.Conv2d(
@@ -76,8 +79,9 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
             kernel_size=(1, kernel[3]),
             stride=(1, stride[3]),
             padding=(0, padding[3]),
-            bias=True,
+            bias=False
         )
+        self.bn4 = torch.nn.BatchNorm2d(n_channels[3])
         self.a4 = torch.nn.ReLU()
 
         self.dropout = torch.nn.Dropout(p=drop_out_prob)
@@ -134,29 +138,38 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         
         #print("🔹 Entrada:", x.shape)
 
-        x = self.conv1(x) # Shape: Batch x 4 x 4033
-        x = self.a1(x) # Shape: Batch x 4 x 4033
-        #print("🔹 Después de conv1:", x.shape)
+       # Conv 1
+        x = self.conv1(x)              # Shape: Batch x 8 x 2 x W1   (W1 ≈ 4096 si stride=2 y padding "same")
+        x = self.bn1(x)                # BatchNorm sobre canales=8
+        x = self.a1(x)                 # Shape: Batch x 8 x 2 x W1
+        #print("🔹 Después de conv1+bn1+relu:", x.shape)
 
-        x = self.conv2(x) # Shape: Batch x 8 x 1985
-        x = self.a2(x) # Shape: Batch x 8 x 1985
-        #print("🔹 Después de conv2:", x.shape)
+        # Conv 2
+        x = self.conv2(x)              # Shape: Batch x 16 x 2 x W2
+        x = self.bn2(x)
+        x = self.a2(x)                 # Shape: Batch x 16 x 2 x W2
+        #print("🔹 Después de conv2+bn2+relu:", x.shape)
 
-        x = self.conv3(x) # Shape: Batch x 12 x 985
-        x = self.a3(x) # Shape: Batch x 12 x 985
-        #print("🔹 Después de conv3:", x.shape)
+        # Conv 3
+        x = self.conv3(x)              # Shape: Batch x 32 x 2 x W3
+        x = self.bn3(x)
+        x = self.a3(x)                 # Shape: Batch x 32 x 2 x W3
+        #print("🔹 Después de conv3+bn3+relu:", x.shape)
 
-        x = self.conv4(x) # Shape: Batch x 16 x 982
-        x = self.a4(x) # Shape: Batch x 16 x 982
-        #print("🔹 Después de conv4:", x.shape)
+        # Conv 4
+        x = self.conv4(x)              # Shape: Batch x 64 x 2 x W4
+        x = self.bn4(x)
+        x = self.a4(x)                 # Shape: Batch x 64 x 2 x W4
+        #print("🔹 Después de conv4+bn4+relu:", x.shape)
 
         x = self.dropout(x)
 
-        x = self.flatten(x) # Shape: (Batch*num_chunks) x Features
+        x = self.flatten(x)            # Shape: (Batch) x Features
         #print("🔹 Después de flatten:", x.shape)
 
-        x = self.dense1_finetuned(x)
-        #print("🔹 Después de linear:", x.shape) # Shape: (Batch*num_chunks) x n_classes
+        x = self.dense1_finetuned(x)   # Shape: (Batch) x n_classes
+        #print("🔹 Después de linear:", x.shape)
+
 
         return x
 

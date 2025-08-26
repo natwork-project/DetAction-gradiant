@@ -50,7 +50,7 @@ def test_real_datasets_from_config():
     step = config["step"]
 
     for split in ["train", "val"]:
-        pkl_path = os.path.join(data_path, f"train_dataset_{num_signals_per_class}_per_class_step_{step}.pkl")
+        pkl_path = os.path.join(data_path, f"train_dataset_step_{step}.pkl")
         assert os.path.isfile(pkl_path), f"No se encontró el dataset {split}: {pkl_path}"
 
         dataset = SignalDatasetFFT(pkl_path)
