@@ -4,6 +4,7 @@ import sys
 import torch
 import mlflow
 import os
+import numpy as np
 import matplotlib.pyplot as plt
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 
@@ -174,7 +175,7 @@ def run():
         optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate, momentum=0.9)
         # optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=1e-4)
         loss_fn = torch.nn.CrossEntropyLoss()
-        scheduler = ReduceLROnPlateau(optimizer, mode='max', factor=0.5, patience=5, verbose=True)
+        scheduler = ReduceLROnPlateau(optimizer, mode='max', factor=0.5, patience=5)
 
         #Para seleccionar el threshold:
         best_state = None
