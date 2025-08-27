@@ -6,7 +6,7 @@ epochs: 150
 learning_rate: 0.001
 threshold: 0.5
 
-num_signals_per_class: 156
+#num_signals_per_class: 156
 num_signals_per_class_by_label:
   "5G": 156
   "jamming": 301
@@ -18,9 +18,9 @@ norm_fragments: true
 step: 0.8
 
 model_params:
-  kernels: [32, 16, 8, 8]
-  stride: [2, 2, 2, 1]
-  channels: [8, 16, 32, 64]
+  kernels: [3, 3, 3, 3]
+  stride: [2, 2, 2, 2]
+  channels: [16, 32, 64, 128]
   dropout: 0.5
   #dense: 256
   #pooling: [2, 2, 2, 2]
