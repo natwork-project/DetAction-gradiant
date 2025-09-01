@@ -7,6 +7,7 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 from torch.optim.lr_scheduler import ReduceLROnPlateau
+from sklearn.metrics import f1_score
 
 from torch.utils.data import DataLoader
 from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
@@ -15,7 +16,7 @@ from utils.config import load_config
 from NATWORK.scripts.src.train_one_epoch import train_one_epoch
 from NATWORK.scripts.src.validate_model import validate_model
 from NATWORK.scripts.src.utils.ExploreDB.count_dataset_samples import count_dataset_samples
-from NATWORK.scripts.src.utils.advanced_utils import best_threshold_by_f1
+from NATWORK.scripts.src.utils.advanced_utils import best_threshold_by_f1, get_class_weights
 
 def project_path(relative: str) -> str:
     """Devuelve la ruta absoluta basada en PROJECT_ROOT o el directorio actual."""
@@ -133,7 +134,7 @@ def run():
 
     with mlflow.start_run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
-        mlflow.set_tag("mlflow.runName", f"LRschedul_{batch_size}_batch_{mlflow.active_run().info.run_id}")
+        mlflow.set_tag("mlflow.runName", f"Adam_{batch_size}_batch_{mlflow.active_run().info.run_id}")
 
         #Guardar parámetros: 
         mlflow.log_param("threshold", threshold)
@@ -158,8 +159,11 @@ def run():
             is_complex=config["is_complex"]
         ).to(device)
 
-        # Cargar datasets preprocesados
+        # Cargar datasets preprocesados y obtener pesos para la loss
         train_dataset = SignalDatasetFFT(f"{data_path}/train_dataset_step_{step}.pkl")
+        class_weights = get_class_weights(train_dataset)
+        mlflow.log_param("class_weight_0", float(class_weights[0].item()))
+        mlflow.log_param("class_weight_1", float(class_weights[1].item()))
         val_dataset = SignalDatasetFFT(f"{data_path}/val_dataset_step_{step}.pkl")
 
         # Estadísticas y distribución de clases
@@ -172,9 +176,9 @@ def run():
         val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
         # Optimizador, pérdida y scheduler
-        optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate, momentum=0.9)
-        # optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=1e-4)
-        loss_fn = torch.nn.CrossEntropyLoss()
+        #optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate, momentum=0.9)
+        optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=1e-4)
+        loss_fn = torch.nn.CrossEntropyLoss(weight=class_weights)
         scheduler = ReduceLROnPlateau(optimizer, mode='max', factor=0.5, patience=5)
 
         #Para seleccionar el threshold:
@@ -250,7 +254,7 @@ def run():
                 counter = 0 #reiniciamos el contador de early stopping
             else:
                 counter += 1
-                print(f"⚠️ No mejora en F1-score. Paciencia: {counter}/{patience}")
+                print(f"⚠️ No mejora en AUC. Paciencia: {counter}/{patience}")
 
             #Early stopping:
             if counter >= patience:
