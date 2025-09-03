@@ -1,4 +1,5 @@
 import numpy as np
+import torch
 from collections import Counter
 from sklearn.metrics import f1_score, precision_recall_curve
 
@@ -18,7 +19,7 @@ def best_threshold_by_f1(probs, labels, granularity=101):
     i = int(np.argmax(f1s))
     return float(thresholds[i]), float(f1s[i])
 
-def get_class_weights(train_dataset)
+def get_class_weights(train_dataset, device):
     # Extrae etiquetas del train_dataset
     try:
         # si tu dataset guarda una lista interna

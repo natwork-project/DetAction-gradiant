@@ -12,11 +12,12 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
         Convolutional Neural Network with four layers and configurable kernel size, stride and channels
     """
 
-    def __init__(self, input_samples: int, n_classes: int, params, is_complex=False):
-
+    def __init__(self, input_samples: int, n_classes: int, params, is_complex=False, use_conv_head: bool = False):
+        
         super().__init__(input_samples, n_classes)
 
         self.num_layers = 4
+        self.use_conv_head = bool(use_conv_head)
         
         kernel = params['kernels']
         kernel = kernel*self.num_layers if len(kernel)==1 else kernel
@@ -86,25 +87,27 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
 
         self.dropout = torch.nn.Dropout(p=drop_out_prob)
 
-        # Flatten the input layer down to 1-d
-        self.flatten = Flatten()
+        if not self.use_conv_head:
+            # Calculamos correctamente el tamaño de salida después de todas las convoluciones
+            # solo en el eje "width" (N), ya que el eje "height" (IQ=2) no cambia
+            output_width = compute_conv_output_size(
+                input_size=input_samples, kernel_sizes=kernel, strides=stride, paddings=padding
+            )
+            # El tamaño total de entrada para Linear es: ancho × alto × canales
+            features_size = output_width * self.IQ * n_channels[-1]
 
-        # Calculamos correctamente el tamaño de salida después de todas las convoluciones
-        # solo en el eje "width" (N), ya que el eje "height" (IQ=2) no cambia
-        output_width = compute_conv_output_size(
-            input_size=input_samples,              # 8192
-            kernel_sizes=kernel,                   # [3, 3, 3, 3]
-            strides=stride,                        # [1, 2, 2, 2]
-            paddings=padding         
-        )
-
-        # La altura (eje vertical de la convolución) sigue siendo IQ=2
-        output_height = self.IQ
-
-        # El tamaño total de entrada para Linear es: ancho × alto × canales
-        features_size = output_width * output_height * n_channels[-1]
-
-        self.dense1_finetuned = torch.nn.Linear(features_size, n_classes)
+            # Flatten the input layer down to 1-d
+            self.flatten = Flatten()
+            self.dense1_finetuned = torch.nn.Linear(features_size, n_classes)
+        else:
+            # CONV + GAP HEAD (amigable export ONNX/VitisAI)
+            self.conv5 = torch.nn.Conv2d(
+                in_channels=n_channels[3],
+                out_channels=n_classes,
+                kernel_size=(1, 1),
+                bias=True  # no BN después ⇒ bias=True ok
+            )
+            self.gap = torch.nn.AdaptiveAvgPool2d((1, 1))  # Global Average Pooling a 1x1
 
 
     def forward(self, x):
@@ -164,12 +167,15 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
 
         x = self.dropout(x)
 
-        x = self.flatten(x)            # Shape: (Batch) x Features
-        #print("🔹 Después de flatten:", x.shape)
-
-        x = self.dense1_finetuned(x)   # Shape: (Batch) x n_classes
-        #print("🔹 Después de linear:", x.shape)
-
+        if not self.use_conv_head:
+            # LINEAR HEAD
+            x = self.flatten(x)                 # (Batch, Features)
+            x = self.dense1_finetuned(x)        # (Batch, n_classes)
+        else:
+            # CONV + GAP HEAD
+            x = self.conv5(x)                   # (Batch, n_classes, IQ, W4)
+            x = self.gap(x)                     # (Batch, n_classes, 1, 1)
+            x = torch.flatten(x, 1)             # (Batch, n_classes)
 
         return x
 

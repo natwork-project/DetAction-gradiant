@@ -134,7 +134,7 @@ def run():
 
     with mlflow.start_run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
-        mlflow.set_tag("mlflow.runName", f"Adam_{batch_size}_batch_{mlflow.active_run().info.run_id}")
+        mlflow.set_tag("mlflow.runName", f"SLISE_VitisAI_LS_Adam_WeightClass_{batch_size}_batch_{mlflow.active_run().info.run_id}")
 
         #Guardar parámetros: 
         mlflow.log_param("threshold", threshold)
@@ -156,12 +156,13 @@ def run():
             input_samples=input_samples,
             n_classes=config["n_classes"],
             params=config["model_params"],
-            is_complex=config["is_complex"]
+            is_complex=config["is_complex"],
+            use_conv_head=True
         ).to(device)
 
         # Cargar datasets preprocesados y obtener pesos para la loss
         train_dataset = SignalDatasetFFT(f"{data_path}/train_dataset_step_{step}.pkl")
-        class_weights = get_class_weights(train_dataset)
+        class_weights = get_class_weights(train_dataset, device)
         mlflow.log_param("class_weight_0", float(class_weights[0].item()))
         mlflow.log_param("class_weight_1", float(class_weights[1].item()))
         val_dataset = SignalDatasetFFT(f"{data_path}/val_dataset_step_{step}.pkl")
@@ -178,7 +179,7 @@ def run():
         # Optimizador, pérdida y scheduler
         #optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate, momentum=0.9)
         optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=1e-4)
-        loss_fn = torch.nn.CrossEntropyLoss(weight=class_weights)
+        loss_fn = torch.nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.1)
         scheduler = ReduceLROnPlateau(optimizer, mode='max', factor=0.5, patience=5)
 
         #Para seleccionar el threshold:
@@ -247,6 +248,9 @@ def run():
                 
                 # Loguea el best_metric como métrica fija de fin de ejecución
                 mlflow.log_metric("best_val_AUC", best_metric)
+                mlflow.log_metric("val_f1_best_thr", best_f1, step=epoch)
+                mlflow.log_metric("val_best_thr", best_thr, step=epoch)
+                print(f"F1@0.5 {val_f1:.4f} | F1@best({best_thr:.2f}) {best_f1:.4f}")
 
                 history["false_positive_rate"] = fpr
                 history["true_positive_rate"] = tpr
