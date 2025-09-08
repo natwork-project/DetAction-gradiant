@@ -134,7 +134,7 @@ def run():
 
     with mlflow.start_run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
-        mlflow.set_tag("mlflow.runName", f"SLISE_VitisAI_LS_Adam_WeightClass_{batch_size}_batch_{mlflow.active_run().info.run_id}")
+        mlflow.set_tag("mlflow.runName", f"LS_Adam_WeightClass_{batch_size}_batch_{mlflow.active_run().info.run_id}")
 
         #Guardar parámetros: 
         mlflow.log_param("threshold", threshold)
@@ -157,7 +157,7 @@ def run():
             n_classes=config["n_classes"],
             params=config["model_params"],
             is_complex=config["is_complex"],
-            use_conv_head=True
+            use_conv_head=False
         ).to(device)
 
         # Cargar datasets preprocesados y obtener pesos para la loss
@@ -169,8 +169,10 @@ def run():
 
         # Estadísticas y distribución de clases
         dataset_summary_path = f"{results_path}/dataset_summary.txt"
+        mean_var_summary_path = f"{results_path}/mean_var_step_{step}.json"
         count_dataset_samples(train_dataset, val_dataset, dataset_summary_path)
         mlflow.log_artifact(dataset_summary_path)
+        mlflow.log_artifact(mean_var_summary_path)
 
         # DataLoaders
         train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
@@ -204,14 +206,8 @@ def run():
             # Scheduler (usamos AUC porque es más estable que f1 entre epochs)
             scheduler.step(roc_auc)
 
-            # Recalcular mejor threshold cada 5 épocas (o al final)
-            if (epoch % 5 == 0) or (epoch == epochs - 1):
-                best_thr, best_f1 = best_threshold_by_f1(all_probs, all_labels)
-            else:
-                # si no recalculas, compute F1 al último umbral óptimo:
-                preds_best = (np.array(all_probs) > best_thr).astype(int)
-                best_f1 = f1_score(np.array(all_labels), preds_best)
-
+            # Recalcular en cada epoch
+            best_thr, best_f1 = best_threshold_by_f1(all_probs, all_labels)
 
             # Almacenar métricas
             history["train_loss"].append(train_loss)
@@ -233,24 +229,24 @@ def run():
             #mlflow.log_metric("false_positive_rate", fpr, step=epoch)
             #mlflow.log_metric("true_positive_rate", tpr, step=epoch)
             mlflow.log_metric("AUC", roc_auc, step=epoch)
+            mlflow.log_metric("val_f1_best_thr", best_f1, step=epoch)
+            mlflow.log_metric("val_best_thr", best_thr, step=epoch)
 
 
             print(f"Época {epoch+1}/{config['epochs']}")
             print(f"Train - Pérdida: {train_loss:.4f}, Accuracy: {train_accuracy:.4f}")
             print(f"Validación - Pérdida: {val_loss:.4f}, Accuracy: {val_accuracy:.4f}, F1-score: {val_f1:.4f}, Recall: {val_recall:.4f}, Precision: {val_precision:.4f}")
             print(f"Validación - AUC: {roc_auc:.4f}")
-            print(f"Matriz de Confusión:\n{cm}\n")
+            print(f"Matriz de Confusión:\n{cm}")
+            print(f"F1@0.5 {val_f1:.4f} | F1@best_current({best_thr:.2f}) {best_f1:.4f}")
 
             if roc_auc > best_metric:
                 best_metric = roc_auc
                 torch.save(model.state_dict(), best_model_path)
-                print(f"✅ Nuevo mejor modelo guardado con AUC {best_metric:.4f}")
+                print(f"✅ Nuevo mejor modelo guardado con AUC {best_metric:.4f}\n")
                 
                 # Loguea el best_metric como métrica fija de fin de ejecución
                 mlflow.log_metric("best_val_AUC", best_metric)
-                mlflow.log_metric("val_f1_best_thr", best_f1, step=epoch)
-                mlflow.log_metric("val_best_thr", best_thr, step=epoch)
-                print(f"F1@0.5 {val_f1:.4f} | F1@best({best_thr:.2f}) {best_f1:.4f}")
 
                 history["false_positive_rate"] = fpr
                 history["true_positive_rate"] = tpr
@@ -258,7 +254,7 @@ def run():
                 counter = 0 #reiniciamos el contador de early stopping
             else:
                 counter += 1
-                print(f"⚠️ No mejora en AUC. Paciencia: {counter}/{patience}")
+                print(f"⚠️ No mejora en AUC. Paciencia: {counter}/{patience}\n")
 
             #Early stopping:
             if counter >= patience:

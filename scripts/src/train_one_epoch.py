@@ -29,6 +29,9 @@ def train_one_epoch(model, train_loader, optimizer, loss_fn, device):
 
         loss = loss_fn(outputs, labels)
         loss.backward()
+        #Gradient clipping para intentar reducir dientes de sierra
+        #torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+
         optimizer.step()
 
         epoch_loss += loss.item()

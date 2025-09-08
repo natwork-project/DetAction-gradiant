@@ -6,6 +6,7 @@ import random
 import numpy as np
 import pickle
 import re
+import json
 from pymongo import MongoClient
 from fractions import Fraction
 from scipy.signal import resample_poly
@@ -19,6 +20,29 @@ from NATWORK.scripts.src.utils.mongo_utils import print_comments_by_label
 def project_path(relative: str) -> str:
     """Devuelve una ruta completa a partir de PROJECT_ROOT o '.'."""
     return os.path.join(os.environ.get("PROJECT_ROOT", "."), relative)
+
+def save_json_stats(config, step, fragment_size, sample_rate, mean_r, std_r, mean_i, std_i):
+    stats = {
+        "step": float(step),
+        "fragment_size": int(fragment_size),
+        "sample_rate": float(sample_rate),
+        "norm_signal": bool(config.get("norm_signal", False)),
+        "norm_fragments": bool(config.get("norm_fragments", False)),
+        "mean_r": float(mean_r),
+        "std_r": float(std_r),
+        "mean_i": float(mean_i),
+        "std_i": float(std_i),
+    }
+
+    stats_dir = project_path(config["results_path"])
+    os.makedirs(stats_dir, exist_ok=True)
+    stats_path = os.path.join(stats_dir, f"mean_var_step_{step}.json")
+
+    with open(stats_path, "w") as fstats:
+        json.dump(stats, fstats, indent=2)
+
+    print(f"📝 Guardadas estadísticas de normalización en: {stats_path}")
+    return
 
 
 def normalize_signal(signal: np.ndarray) -> np.ndarray:
@@ -270,7 +294,7 @@ def collect_candidates(collection, class_labels, exclude_days=None, filter_combi
 
 def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.80):
     # ⚙️ Parámetros extraídos del YAML
-    num_signals_per_class = config["num_signals_per_class"]
+    #num_signals_per_class = config["num_signals_per_class"]
     class_limits = config.get("num_signals_per_class_by_label", {}) or {}
     #signal_length = config["input_samples"] * config["fragments_per_signal"]
     fragment_size = config["input_samples"]
@@ -315,7 +339,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     for label in class_labels:
         entries = signals_by_class[label]
         print(f"🚨 Señales de {label} disponibles en total: {len(entries)}")
-        n_per_class = int(class_limits.get(label, num_signals_per_class))
+        n_per_class = int(class_limits.get(label))
         print(f"🧮 Quiero {n_per_class} señales para la clase '{label}' (disp:{len(entries)})")
         selected = random.sample(entries, min(len(entries), n_per_class))
 
@@ -429,6 +453,9 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
         for dataset in (train_set, val_set):
             for item in dataset:
                 item["signal"] = normalize_frag(item["signal"], mean_r, std_r, mean_i, std_i)
+    
+    # Guardar stats de en json:
+    save_json_stats(config, step, fragment_size, sample_rate, mean_r, std_r, mean_i, std_i)
 
     # 💾 Guardar .pkl en la ruta especificada
     with open(os.path.join(output_path, f"train_dataset_step_{step}.pkl"), "wb") as f:
