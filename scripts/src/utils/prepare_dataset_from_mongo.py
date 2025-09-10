@@ -22,6 +22,15 @@ def project_path(relative: str) -> str:
     return os.path.join(os.environ.get("PROJECT_ROOT", "."), relative)
 
 def save_json_stats(config, step, fragment_size, sample_rate, mean_r, std_r, mean_i, std_i):
+    fs   = float(sample_rate)
+    nfft = int(config["nfft"])
+    hop  = int(config["hop"])
+    scs  = float(config["scs_hz"])
+    df   = fs / nfft
+    bw_prb = 12.0 * scs
+    bins_per_prb = bw_prb / df
+    prbs_per_window = nfft // fragment_size
+
     stats = {
         "step": float(step),
         "fragment_size": int(fragment_size),
@@ -32,6 +41,13 @@ def save_json_stats(config, step, fragment_size, sample_rate, mean_r, std_r, mea
         "std_r": float(std_r),
         "mean_i": float(mean_i),
         "std_i": float(std_i),
+        "nfft": nfft,
+        "hop": hop,
+        "scs_hz": scs,
+        "df_hz": df,
+        "bw_prb_hz": bw_prb,
+        "bins_per_prb": float(bins_per_prb),
+        "prbs_per_window": int(prbs_per_window),
     }
 
     stats_dir = project_path(config["results_path"])
@@ -42,7 +58,6 @@ def save_json_stats(config, step, fragment_size, sample_rate, mean_r, std_r, mea
         json.dump(stats, fstats, indent=2)
 
     print(f"📝 Guardadas estadísticas de normalización en: {stats_path}")
-    return
 
 
 def normalize_signal(signal: np.ndarray) -> np.ndarray:
@@ -113,6 +128,60 @@ def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float) -
     '''
     return resampled
 
+def stft_windows(x: np.ndarray, nfft: int, hop: int):
+    """Genera ventanas temporales (Hann) de longitud nfft con salto hop."""
+    w = np.hanning(nfft).astype(np.float32)
+    i = 0
+    L = len(x)
+    while i < L:
+        seg = x[i:i+nfft]
+        if len(seg) < nfft:
+            seg = np.pad(seg, (0, nfft-len(seg)))
+        yield seg.astype(np.complex64), w
+        i += hop
+
+def spectrum_from_window(seg: np.ndarray, w: np.ndarray, nfft: int) -> np.ndarray:
+    """FFT compleja centrada."""
+    S = np.fft.fft(seg * w, n=nfft)
+    return np.fft.fftshift(S)  # (nfft,) complejo
+
+def prb_fragmenter_exact(spec_complex: np.ndarray,
+                         fs: float,
+                         scs_hz: float,
+                         nfft: int,
+                         fragment_size: int,
+                         bw_hz: float | None = None):
+    """
+    Corta el espectro en fragmentos (2, fragment_size), cada uno = 1 PRB.
+    Si bw_hz está definido, recorta centrado a un nº entero de PRBs (opcional).
+    """
+    df = fs / nfft
+    bw_prb = 12.0 * scs_hz
+    bins_per_prb = bw_prb / df
+    # Chequeo duro: queremos EXACTAMENTE 1 PRB = fragment_size bins
+    if abs(bins_per_prb - fragment_size) > 1e-3:
+        raise ValueError(f"Config incoherente: bins/PRB={bins_per_prb:.3f} != fragment_size={fragment_size}. Ajusta fs/nfft/scs.")
+
+    # Si nos dan BW útil (SigMF), recortamos a múltiplo de PRB; si no, usamos banda completa
+    if bw_hz and bw_hz > 0:
+        n_prb = int(round(bw_hz / bw_prb))
+        total_bins = n_prb * fragment_size
+        if total_bins > nfft:
+            raise ValueError("La banda útil declarada es mayor que NFFT.")
+        start = (nfft - total_bins)//2
+        end   = start + total_bins
+        spec_use = spec_complex[start:end]
+    else:
+        n_prb = nfft // fragment_size  # aquí te dará 192 exacto
+        total_bins = n_prb * fragment_size
+        start = (nfft - total_bins)//2
+        end   = start + total_bins
+        spec_use = spec_complex[start:end]
+
+    # Apila Re/Im y corta por PRBs
+    ri = np.stack([np.real(spec_use), np.imag(spec_use)], axis=0).astype(np.float32)
+    frags = [ri[:, j*fragment_size:(j+1)*fragment_size] for j in range(n_prb)]
+    return frags, n_prb
 
 def fft_and_fragment(signal: np.ndarray,
                      fragment_size: int,
@@ -294,18 +363,29 @@ def collect_candidates(collection, class_labels, exclude_days=None, filter_combi
 
 def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.80):
     # ⚙️ Parámetros extraídos del YAML
-    #num_signals_per_class = config["num_signals_per_class"]
     class_limits = config.get("num_signals_per_class_by_label", {}) or {}
-    #signal_length = config["input_samples"] * config["fragments_per_signal"]
-    fragment_size = config["input_samples"]
+    fragment_size = config["fragment_size"]
     sample_rate = config["sample_rate"]
-    output_path = project_path(config["data_path"])  # <- ruta de salida desde config.yaml
     step = config.get("step", 1.0)
-    print(step)
-
+    fs  = float(sample_rate)
+    nfft = int(config["nfft"])
+    hop  = int(config["hop"])
+    scs  = float(config["scs_hz"])
+    fragN = int(config["fragment_size"])
+    output_path = project_path(config["data_path"])
     os.makedirs(output_path, exist_ok=True)
-    random.seed(42)
+    
+    #DEBUG:
+    #random.seed(42)
+    #Check de sizes
+    df = fs / nfft
+    bw_prb = 12.0 * scs
+    bins_per_prb = bw_prb / df
+    if abs(bins_per_prb - fragN) > 1e-3:
+        raise ValueError(f"[CONFIG] bins/PRB={bins_per_prb:.6f} != fragment_size={fragN}. Revisa fs/nfft/scs_hz.")
 
+
+    #Conexión con Mongo y obtención de las señales adecuadas:
     client = MongoClient("mongodb://mongo:27017")
     collection = client["signaldb"]["sigmf"]
 
@@ -319,23 +399,20 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     )
     for label in class_labels:
         print(f"🔎 {len(signals_by_class[label])} señales candidatas para clase '{label}' (tras filtros)")
-
-    
     if config.get ("print_core_comments",False):
         print_comments_by_label(label="Jamming")
 
-    # Acumuladores numéricos
+    # Acumuladores numéricos para normalizar
     sum_r = sumsq_r = 0.0
     sum_i = sumsq_i = 0.0
     count = 0
     train_set, val_set = [], []
-
     label_to_id = {label: i for i, label in enumerate(class_labels)}
     print("Enumeración de las clases: " + str(label_to_id))
-
     fragment_count_train = {label: 0 for label in class_labels}
     fragment_count_val = {label: 0 for label in class_labels}
 
+    #Bucle principal de la generación del dataset
     for label in class_labels:
         entries = signals_by_class[label]
         print(f"🚨 Señales de {label} disponibles en total: {len(entries)}")
@@ -379,10 +456,8 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                     resampled_sig = resample_full_signal(raw, sig_rate, sample_rate) #DEBUG el len(raw), debería ser signal_length
                     #DEBUG Para ver la pinta que tiene
                     #print(f"🔍 {label} Resampled - ID {sig_id} - min: {np.min(segment)}, max: {np.max(segment)}, len: {len(segment)}, rate: {sample_rate}")
-                    if resampled_sig is None:
-                        print(f"Resampled signal: {sig_id} is None")
-                    elif len(resampled_sig) < fragment_size:
-                        print(f"Resampled signal: {sig_id} tiene pocas muestras: {len(resampled_sig)}")
+                    if resampled_sig is None or len(resampled_sig) == 0:
+                        print(f"Resampled signal: {sig_id} vacía")
                         continue
 
                     # Espectrograma tras resampleo
@@ -399,41 +474,74 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         print(f"⚠️ Señal con valores no finitos tras normalización: {sig_id}")
                         continue
 
-                    debug_fft = bool(config.get("debug_fft", False))
-                    dbg_tag = f"{label}:{sig_id}"
-                    fragments = fft_and_fragment(
-                        norm,
-                        fragment_size,
-                        step=step,
-                        central_fraction=central_fraction,
-                        debug=debug_fft,
-                        dbg_tag=dbg_tag
-                    )
-                    for frag in fragments:
-                        target_set.append({
-                            "id": str(sig_id),
-                            "signal": frag,
-                            "label": label_to_id[label]
-                        })
-                        if target_set is train_set:
-                            #Sacamos datos para normalizar solo en el caso de train
-                            real, imag = frag[0], frag[1]
-                            sum_r   += real.sum()
-                            sumsq_r += np.square(real).sum()
-                            sum_i   += imag.sum()
-                            sumsq_i += np.square(imag).sum()
-                            count  += real.size      # = fragment_size
-                            fragment_count_train[label] += 1
-                        else:
-                            fragment_count_val[label] += 1
+                    #Obtener recorte del BW
+                    bw_hz = None
+                    if 0.0 < central_fraction < 1.0:
+                        bw_hz = float(central_fraction) * float(sig_rate)  # conserva el ancho en Hz, independiente del resample
+                    # Cap a lo que cabe en esta STFT y a múltiplo de PRB
+                    if bw_hz is not None:
+                        # nº de PRBs solicitados según metadatos
+                        n_prb_req = int(round(bw_hz / bw_prb))
+                        # nº de PRBs que caben en esta STFT (entero exacto con tu config)
+                        n_prb_max = nfft // fragN
+                        # limita
+                        n_prb_use = max(1, min(n_prb_req, n_prb_max))
+                        # obliga a múltiplo de PRB exacto
+                        bw_hz = n_prb_use * bw_prb
+
+                    #STFT y descarte de fragmentos que caen fuera de la parte central
+                    for seg, w in stft_windows(norm, nfft=nfft, hop=hop):
+                        spec = spectrum_from_window(seg, w, nfft)
+
+                        # Recorte centrado opcional (si bw_hz es None, usa toda la banda)
+                        frags, n_prb = prb_fragmenter_exact(
+                            spec_complex=spec,
+                            fs=fs,
+                            scs_hz=scs,
+                            nfft=nfft,
+                            fragment_size=fragN,
+                            bw_hz=bw_hz
+                        )
+
+                        for prb_idx, frag in enumerate(frags):
+                            target_set.append({
+                                "id": str(sig_id),
+                                "prb": prb_idx,
+                                "signal": frag,               # (2, 8192) == 1 PRB
+                                "label": label_to_id[label]
+                            })
+                            if target_set is train_set:
+                                #Sacamos datos para normalizar solo en el caso de train
+                                real, imag = frag[0], frag[1]
+                                sum_r   += real.sum()
+                                sumsq_r += np.square(real).sum()
+                                sum_i   += imag.sum()
+                                sumsq_i += np.square(imag).sum()
+                                count   += real.size
+                                fragment_count_train[label] += 1
+                            else:
+                                fragment_count_val[label] += 1
                         
                     # Espectrograma(s) de fragmentos (solo los 3 primeros para no saturar disco)
                     if config.get("generate_spectrograms", False):
-                        for idx, frag in enumerate(fragments[:3]):
-                            fft_complex = frag[0] + 1j * frag[1]  # reconstrucción espectral
-                            signal_recon = np.fft.ifft(fft_complex)
-                            #plot_spectrum(signal_recon, sample_rate, f"Fragmento ({label})", str(sig_id), config["images_path"]+"/Captures", fragment_idx=idx)
-                            #plot_spectrogram(signal_recon, sample_rate, f"Fragmento ({label})", str(sig_id), config["images_path"]+"/Captures", fragment_idx=idx)
+                        plotted = 0
+
+                    for seg, w in stft_windows(norm, nfft=nfft, hop=hop):
+                        spec = spectrum_from_window(seg, w, nfft)
+                        frags, n_prb = prb_fragmenter_exact(
+                            spec_complex=spec, fs=fs, scs_hz=scs, nfft=nfft, fragment_size=fragN, bw_hz=bw_hz
+                        )
+
+                        for prb_idx, frag in enumerate(frags):
+                            # ... (append al dataset + acumuladores)
+
+                            # --- SOLO para debug/plots: reconstrucción rápida en tiempo de este PRB ---
+                            if config.get("generate_spectrograms", False) and plotted < 3:
+                                fft_complex = (frag[0].astype(np.float32) + 1j * frag[1].astype(np.float32))
+                                # Reconstrucción "parcial" en tiempo: IFFT de ese bloque (ojo: no es la ventana completa)
+                                time_recon = np.fft.ifft(np.fft.ifftshift(fft_complex))
+                                plot_spectrum(time_recon, sample_rate, f"Fragmento PRB {prb_idx}", str(sig_id), config["images_path"]+"/Captures", fragment_idx=plotted)
+                                plotted += 1
 
                 except Exception as e:
                     print(f"❌ Error con señal {sig_id}: {e}")

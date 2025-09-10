@@ -33,6 +33,9 @@ def get_device(cpu_preference):
         print("\n⚠️ GPU no disponible, usando CPU")
         return torch.device("cpu")
 
+def get_lr(optimizer):
+    return optimizer.param_groups[0]["lr"]
+
 def plot_metrics(history, images_path):
     """Genera y guarda las gráficas de métricas de entrenamiento."""
     epochs = range(1, len(history["train_loss"]) + 1)
@@ -118,12 +121,12 @@ def run():
     results_path = project_path(config["results_path"])
     images_path = project_path(config["images_path"])
     device = get_device(config["device"])
-    input_samples = config["input_samples"]
+    input_samples = config["fragment_size"]
     epochs = config["epochs"]
     batch_size = config["batch_size"]
     threshold = config["threshold"]
     learning_rate = config["learning_rate"]
-    step = fs = config["step"]
+    step = config["step"]
 
     # Inicializa MLflow
     mlflow.set_tracking_uri("http://mlflow_COM:5000")
@@ -139,7 +142,7 @@ def run():
         #Guardar parámetros: 
         mlflow.log_param("threshold", threshold)
         mlflow.log_param("learning_rate", learning_rate)
-        mlflow.log_param("input_samples", input_samples)
+        mlflow.log_param("fragment_size", input_samples)
         mlflow.log_param("5G_sig", str(config["num_signals_per_class_by_label"]["5G"]))
         mlflow.log_param("jamming_sig", str(config["num_signals_per_class_by_label"]["jamming"]))
         mlflow.log_param("epochs", epochs)
@@ -185,11 +188,10 @@ def run():
         scheduler = ReduceLROnPlateau(optimizer, mode='max', factor=0.5, patience=5)
 
         #Para seleccionar el threshold:
-        best_state = None
-        best_auc   = -1.0
         best_thr   = 0.5    # arranque
        
         # Inicializar histórico y rutas de guardado de modelos
+        best_state_dict = None
         best_metric = 0.0
         best_model_path = f"{results_path}/best_model.pth"
         last_model_path = f"{results_path}/last_model.pth"
@@ -231,7 +233,7 @@ def run():
             mlflow.log_metric("AUC", roc_auc, step=epoch)
             mlflow.log_metric("val_f1_best_thr", best_f1, step=epoch)
             mlflow.log_metric("val_best_thr", best_thr, step=epoch)
-
+            mlflow.log_metric("lr", get_lr(optimizer), step=epoch)
 
             print(f"Época {epoch+1}/{config['epochs']}")
             print(f"Train - Pérdida: {train_loss:.4f}, Accuracy: {train_accuracy:.4f}")
@@ -242,15 +244,18 @@ def run():
 
             if roc_auc > best_metric:
                 best_metric = roc_auc
+                best_state_dict = {k: v.detach().cpu() for k, v in model.state_dict().items()}
                 torch.save(model.state_dict(), best_model_path)
                 print(f"✅ Nuevo mejor modelo guardado con AUC {best_metric:.4f}\n")
                 
                 # Loguea el best_metric como métrica fija de fin de ejecución
-                mlflow.log_metric("best_val_AUC", best_metric)
-
                 history["false_positive_rate"] = fpr
                 history["true_positive_rate"] = tpr
                 history["AUC"] = roc_auc
+                mlflow.log_metric("best_val_AUC", best_metric)
+                mlflow.log_metric("best_epoch", epoch)
+                mlflow.log_metric("best_epoch_thr", best_thr)
+                mlflow.log_metric("best_epoch_f1", best_f1)
                 counter = 0 #reiniciamos el contador de early stopping
             else:
                 counter += 1
@@ -264,6 +269,13 @@ def run():
         # Guardar último modelo
         torch.save(model.state_dict(), last_model_path)
         print(f"💾 Último modelo guardado en {last_model_path}")
+
+        # Cargar el mejor estado ANTES de graficar y evaluar umbral final
+        if best_state_dict is not None:
+            model.load_state_dict(best_state_dict)
+        else:
+            print("⚠️ best_state_dict no definido; se usa el último estado entrenado.")
+
 
         # Graficar y loguear métricas
         plot_metrics(history, config["images_path"])
@@ -280,6 +292,16 @@ def run():
 
         #Subir archivo de configuración:
         mlflow.log_artifact(config_path)
+
+        # Evaluación final con mejor modelo
+        _, _, _, _, _, _, _, _, final_auc, final_probs, final_labels = validate_model(
+            model, val_loader, loss_fn, device, threshold  # el threshold aquí da igual; devolvemos probs
+        )
+        final_best_thr, final_best_f1 = best_threshold_by_f1(final_probs, final_labels)
+
+        mlflow.log_metric("final_best_thr", final_best_thr)
+        mlflow.log_metric("final_best_f1", final_best_f1)
+        print(f"🔎 Umbral óptimo final en validación: {final_best_thr:.3f} | F1: {final_best_f1:.3f}")
 
         print("✅ Entrenamiento completado. Revisa MLflow para métricas y modelos.")
         duration = time.time() - start_time

@@ -7,10 +7,9 @@ from NATWORK.scripts.src.utils.config import load_config
 def test_signal_dataset_fft_loads_and_types():
     # Carga el config.yaml para pillar ruta y nombre de dataset
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml")
-    num_signals_per_class = config["num_signals_per_class"]
     step = config["step"]
     data_path = output_path = project_path(config["data_path"])
-    pkl_path = f"{data_path}/train_dataset_{num_signals_per_class}_per_class_step_{step}.pkl"
+    pkl_path = f"{data_path}/train_dataset_step_{step}.pkl"
 
     assert os.path.isfile(pkl_path), f"No existe el archivo: {pkl_path}"
 

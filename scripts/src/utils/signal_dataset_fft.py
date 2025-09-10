@@ -44,7 +44,6 @@ if __name__ == "__main__":
 
     # Cargar configuración
     config = load_config(project_path("NATWORK/scripts/src/utils/config/config.yaml"))
-    num_signals_per_class = config["num_signals_per_class"]
     data_path = project_path(config["data_path"])
 
     ### ----------- TRAIN DATASET ----------- ###

@@ -46,7 +46,6 @@ def test_real_datasets_from_config():
 
     config = load_config(project_path("NATWORK/scripts/src/utils/config/config.yaml"))
     data_path = project_path(config["data_path"])
-    num_signals_per_class = config["num_signals_per_class"]
     step = config["step"]
 
     for split in ["train", "val"]:
@@ -61,7 +60,7 @@ def test_real_datasets_from_config():
         label = sample["label"]
 
         assert signal.shape[0] == 1 and signal.shape[1] == 2, f"Shape inesperado en signal ({split})"
-        assert signal.shape[2] == config["input_samples"], f"Longitud inesperada del fragmento en {split}"
+        assert signal.shape[2] == config["fragment_size"], f"Longitud inesperada del fragmento en {split}"
         assert label.ndim == 0, "Label no escalar"
         assert torch.isfinite(signal).all(), f"Signal contiene NaNs o Inf ({split})"
 
