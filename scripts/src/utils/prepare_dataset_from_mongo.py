@@ -12,8 +12,7 @@ from fractions import Fraction
 from scipy.signal import resample_poly
 from typing import List
 from NATWORK.scripts.src.utils.config import load_config
-from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrogram
-from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrum
+from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrogram, plot_spectrum
 from NATWORK.scripts.src.utils.mongo_utils import print_comments_by_label
 
 
@@ -107,7 +106,6 @@ def resample_full_signal(raw: np.ndarray, sig_rate: float, target_rate: float) -
         raw (np.ndarray): Señal original en dominio del tiempo.
         sig_rate (float): Frecuencia de muestreo original.
         target_rate (float): Frecuencia de muestreo objetivo.
-        output_length (int): Longitud deseada tras remuestreo.
 
     Returns:
         np.ndarray: Señal remuestreada y recortada/padded a `output_length`.
@@ -489,6 +487,9 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         # obliga a múltiplo de PRB exacto
                         bw_hz = n_prb_use * bw_prb
 
+                    # Espectrograma(s) de fragmentos (solo los 3 primeros para no saturar disco)
+                    if config.get("generate_spectrograms", False):
+                        plotted = 0
                     #STFT y descarte de fragmentos que caen fuera de la parte central
                     for seg, w in stft_windows(norm, nfft=nfft, hop=hop):
                         spec = spectrum_from_window(seg, w, nfft)
@@ -521,20 +522,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                                 fragment_count_train[label] += 1
                             else:
                                 fragment_count_val[label] += 1
-                        
-                    # Espectrograma(s) de fragmentos (solo los 3 primeros para no saturar disco)
-                    if config.get("generate_spectrograms", False):
-                        plotted = 0
-
-                    for seg, w in stft_windows(norm, nfft=nfft, hop=hop):
-                        spec = spectrum_from_window(seg, w, nfft)
-                        frags, n_prb = prb_fragmenter_exact(
-                            spec_complex=spec, fs=fs, scs_hz=scs, nfft=nfft, fragment_size=fragN, bw_hz=bw_hz
-                        )
-
-                        for prb_idx, frag in enumerate(frags):
-                            # ... (append al dataset + acumuladores)
-
+                            
                             # --- SOLO para debug/plots: reconstrucción rápida en tiempo de este PRB ---
                             if config.get("generate_spectrograms", False) and plotted < 3:
                                 fft_complex = (frag[0].astype(np.float32) + 1j * frag[1].astype(np.float32))
@@ -581,7 +569,6 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
 if __name__ == "__main__":
     config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
     step = config["step"]
-    filter_combined = config.get("filter_by_comment", False)
     log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_step_{step}.log")
     print(f"\n Archivo de log guardado en: {log_path}")
     start_time = time.time()

@@ -1,0 +1,326 @@
+# -*- coding: utf-8 -*-
+"""
+infer_prb_jamming.py — Orquestador de inferencia por PRB (jamming vs no jamming)
+
+Flujo:
+- Cargar config/modelo/umbral/μσ
+- Preprocesar IQ (resample → STFT → PRBs)
+- Normalizar PRBs (si procede)
+- Inferir probabilidades de jamming
+- Agregar en tiempo → vector 1D booleano por PRB
+"""
+
+import os
+import json
+import argparse
+from typing import Tuple, Optional, Literal
+
+import numpy as np
+import torch
+
+from utils.config import load_config
+from NATWORK.scripts.src.models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
+from NATWORK.scripts.src.utils.prepare_dataset_from_mongo import resample_full_signal
+
+
+
+def project_path(relative: str) -> str:
+    """Devuelve ruta absoluta basada en PROJECT_ROOT o '.'."""
+    return os.path.join(os.environ.get("PROJECT_ROOT", "."), relative)
+
+
+class PRBInferencer:
+    """
+    Orquestador de inferencia por PRB.
+
+    Uso típico:
+        infer = PRBInferencer(config_path, model_ckpt=..., stats_json_path=..., threshold=...)
+        mask, probs = infer.infer_array(iq_complex, sample_rate_hz)
+        # mask: (N_prb,) bool — True=jamming
+        # probs: (N_prb,) float — probabilidad media temporal de jamming
+    """
+
+    def __init__(
+        self,
+        config_path: str,
+        model_ckpt: str,
+        stats_json_path: Optional[str] = None,
+        threshold: Optional[float] = None,
+        device: Optional[str] = None,
+        aggregate: Literal["mean", "max", "kofn"] = "mean",
+        kofn_k: int = 1,
+        use_amp: bool = True,
+    ):
+        # --- Config general ---
+        self.config = load_config(config_path)
+        self.device = torch.device(device or self.config.get("device", "cpu"))
+        self.aggregate = aggregate
+        self.kofn_k = int(kofn_k)
+        self.use_amp = bool(use_amp)
+
+        # --- Parámetros preprocesado ---
+        self.fs = float(self.config["sample_rate"])
+        self.nfft = int(self.config["nfft"])
+        self.hop = int(self.config["hop"])
+        self.scs_hz = float(self.config["scs_hz"])
+        self.fragN = int(self.config["fragment_size"])
+        self.step = float(self.config.get("step", 1.0))
+        self.norm_fragments = bool(self.config.get("norm_fragments", False))
+
+        # Comprobación bins/PRB = fragment_size
+        df = self.fs / self.nfft
+        bw_prb = 12.0 * self.scs_hz
+        bins_per_prb = bw_prb / df
+        if abs(bins_per_prb - self.fragN) > 1e-3:
+            raise ValueError(
+                f"[CONFIG] bins/PRB={bins_per_prb:.6f} != fragment_size={self.fragN}. "
+                f"Ajusta fs/nfft/scs_hz."
+            )
+
+        # --- Modelo ---
+        self.model = CNN_4l_stride_2d_fft_finetuning(
+            input_samples=self.fragN,
+            n_classes=self.config["n_classes"],
+            params=self.config["model_params"],
+            is_complex=self.config.get("is_complex", True),
+            use_conv_head=False,
+        ).to(self.device)
+        state = torch.load(model_ckpt, map_location=self.device)
+        self.model.load_state_dict(state)
+        self.model.eval()
+
+        # --- Umbral ---
+        if threshold is not None:
+            self.threshold = float(threshold)
+        else:
+            # Fallback: usa el de config si no cargamos desde MLflow en este script de alto nivel
+            self.threshold = float(self.config.get("threshold", 0.5))
+
+        # --- Estadísticas para normalizar fragmentos (μ/σ) ---
+        if self.norm_fragments:
+            # Ruta por defecto si no se pasa explícito
+            if stats_json_path is None:
+                step = self.config.get("step")
+                results_path = project_path(self.config["results_path"])
+                stats_json_path = os.path.join(results_path, f"mean_var_step_{step}.json")
+
+            with open(stats_json_path, "r") as f:
+                stats = json.load(f)
+            self.mu_r = float(stats["mean_r"])
+            self.std_r = float(stats["std_r"])
+            self.mu_i = float(stats["mean_i"])
+            self.std_i = float(stats["std_i"])
+        else:
+            self.mu_r = self.std_r = self.mu_i = self.std_i = 0.0  # no se usan
+
+    # ------------------------- API pública -------------------------
+
+    def infer_array(
+        self, iq_time: np.ndarray, sample_rate_hz: float
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """
+        Inferencia principal.
+
+        Args:
+            iq_time: señal compleja en tiempo (np.complex64 o compatible), shape (L,)
+            sample_rate_hz: fs real de la captura
+
+        Returns:
+            mask_prb: (N_prb,) bool — True = jamming detectado por PRB (tras agregación temporal)
+            probs_prb: (N_prb,) float — probabilidad agregada de clase jamming por PRB
+        """
+        # 1) Resampleo si es necesario
+        x = self._resample_if_needed(iq_time, sample_rate_hz)
+
+        # 2) STFT + fragmentación PRB por ventana (T, N_prb, 2, fragN)
+        prb_tensor = self._preprocess_to_prbs(x)
+
+        # 3) Normalización de fragmentos (μ/σ) si procede
+        if self.norm_fragments:
+            prb_tensor = self._normalize_prbs(prb_tensor)
+
+        # 4) Forward por batches → probs (T, N_prb)
+        probs_tn = self._forward_probs(prb_tensor)  # float32 en [0,1]
+
+        # 5) Agregación temporal → (N_prb,)
+        probs_prb = self._aggregate_over_time(probs_tn)
+
+        # 6) Umbral → máscara booleana
+        mask_prb = (probs_prb >= self.threshold)
+
+        return mask_prb.astype(bool), probs_prb.astype(np.float32)
+
+    # --------------------- Helpers de orquestación ---------------------
+
+    def _resample_if_needed(self, iq_time: np.ndarray, sr_in: float) -> np.ndarray:
+        """Resamplea a self.fs si sr_in != self.fs, conservando tipo complex64."""
+        sr_in = float(sr_in)
+        if abs(sr_in - self.fs) < 1e-6:
+            x = iq_time.astype(np.complex64, copy=False)
+        else:
+            x = resample_full_signal(iq_time.astype(np.complex64, copy=False), sr_in, self.fs)
+            x = x.astype(np.complex64, copy=False)
+        if not np.isfinite(x).all():
+            raise ValueError("Señal con valores no finitos tras resampleo.")
+        return x
+
+    def _preprocess_to_prbs(self, x: np.ndarray) -> np.ndarray:
+        """
+        Convierte la señal en tiempo a bloques PRB por ventana STFT.
+
+        Returns:
+            prbs: np.ndarray con shape (T, N_prb, 2, fragN) y dtype float32
+                  (canales: [real, imag] en frecuencia)
+        """
+        # TODO: implementaremos estos tres helpers a continuación
+        # - _stft_windows
+        # - _spectrum_from_window
+        # - _prb_fragmenter_exact
+
+        raise NotImplementedError(
+            "Falta implementar _preprocess_to_prbs (STFT → PRBs). Lo hacemos en el siguiente paso."
+        )
+
+    def _normalize_prbs(self, prbs: np.ndarray) -> np.ndarray:
+        """
+        Aplica z-score por canal (real/imag) a cada PRB con μ/σ de entrenamiento.
+
+        Args:
+            prbs: (T, N_prb, 2, fragN), float32
+
+        Returns:
+            prbs_norm: mismo shape y dtype
+        """
+        # TODO: replicaremos exactamente normalize_frag canal a canal
+        raise NotImplementedError(
+            "Falta implementar _normalize_prbs. Lo hacemos en el siguiente paso."
+        )
+
+    @torch.no_grad()
+    def _forward_probs(self, prbs: np.ndarray, batch_size: int = 1024) -> np.ndarray:
+        """
+        Infiere prob de clase 'jamming' por PRB y ventana.
+
+        Args:
+            prbs: np.ndarray (T, N_prb, 2, fragN), float32
+
+        Returns:
+            probs: np.ndarray (T, N_prb), float32 en [0,1]
+        """
+        T, Np, C, N = prbs.shape
+        assert C == 2 and N == self.fragN
+
+        # Reorganiza a (T*Np, 1, 2, fragN)
+        flat = prbs.reshape(T * Np, C, N)
+        flat = np.expand_dims(flat, axis=1)  # (B, 1, 2, N)
+        B = flat.shape[0]
+
+        probs_out = np.empty((B,), dtype=np.float32)
+
+        i = 0
+        while i < B:
+            j = min(i + batch_size, B)
+            batch_np = flat[i:j]  # (b, 1, 2, N)
+            batch = torch.from_numpy(batch_np).to(self.device)
+
+            if self.use_amp and self.device.type == "cuda":
+                with torch.cuda.amp.autocast(dtype=torch.float16):
+                    logits = self.model(batch)
+                    # CrossEntropy → logits shape (b, n_classes)
+                    probs = torch.softmax(logits, dim=1)[:, 1]  # prob de 'jamming'
+            else:
+                logits = self.model(batch)
+                probs = torch.softmax(logits, dim=1)[:, 1]
+
+            probs_out[i:j] = probs.detach().float().cpu().numpy()
+            i = j
+
+        # (T, N_prb)
+        return probs_out.reshape(T, Np)
+
+    def _aggregate_over_time(self, probs_tn: np.ndarray) -> np.ndarray:
+        """
+        Agrega las probabilidades por PRB a lo largo del tiempo → vector 1D.
+
+        Estrategias:
+            - mean: media temporal
+            - max: máximo temporal
+            - kofn: jamming si aparece en ≥k ventanas (devuelve 0/1; luego lo umbralizamos igualmente)
+
+        Returns:
+            probs_1d: (N_prb,) float32
+        """
+        if self.aggregate == "mean":
+            return probs_tn.mean(axis=0).astype(np.float32)
+        elif self.aggregate == "max":
+            return probs_tn.max(axis=0).astype(np.float32)
+        elif self.aggregate == "kofn":
+            k = max(1, int(self.kofn_k))
+            votes = (probs_tn >= self.threshold).sum(axis=0)
+            # Devuelve fracción de ventanas “positivas” como probabilidad agregada
+            return (votes / probs_tn.shape[0]).astype(np.float32)
+        else:
+            raise ValueError(f"Estrategia de agregación no soportada: {self.aggregate}")
+
+
+# --------------------------- CLI (opcional) ---------------------------
+
+def _load_iq_file(path: str, datatype: str) -> np.ndarray:
+    """
+    Carga un archivo de IQ sin cabecera:
+        - cf32/le: complejo64 intercalado (numpy complex64)
+        - cf64/le: complejo128 → cast a complex64
+        - int16:   IQ intercalado I,Q,I,Q,... → complex64
+    """
+    dt = datatype.lower()
+    if dt in ["cf32", "cf32_le", "cf32le"]:
+        return np.fromfile(path, dtype=np.complex64).astype(np.complex64)
+    elif dt in ["cf64", "cf64_le", "cf64le"]:
+        return np.fromfile(path, dtype=np.complex128).astype(np.complex64)
+    elif dt in ["int16", "i16"]:
+        raw = np.fromfile(path, dtype=np.int16)
+        return (raw[::2] + 1j * raw[1::2]).astype(np.complex64)
+    else:
+        raise ValueError(f"datatype no soportado: {datatype}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Inferencia PRB jamming vs no jamming")
+    parser.add_argument("--config", required=True, help="Ruta a config.yaml")
+    parser.add_argument("--ckpt", required=True, help="Ruta al checkpoint del modelo (.pth)")
+    parser.add_argument("--stats-json", default=None, help="Ruta a mean_var_step_*.json (si norm_fragments=true)")
+    parser.add_argument("--threshold", type=float, default=None, help="Umbral de decisión (si no, usa config.threshold)")
+    parser.add_argument("--aggregate", choices=["mean", "max", "kofn"], default="mean", help="Estrategia de agregación temporal")
+    parser.add_argument("--kofn-k", type=int, default=1, help="K para estrategia kofn")
+    parser.add_argument("--device", default=None, help="cpu/cuda (por defecto usa config.device)")
+    # Entrada IQ
+    parser.add_argument("--iq-path", required=True, help="Archivo de IQ (binario crudo)")
+    parser.add_argument("--datatype", required=True, help="cf32|cf64|int16")
+    parser.add_argument("--sr", type=float, required=True, help="Sample rate REAL de la captura (Hz)")
+    args = parser.parse_args()
+
+    infer = PRBInferencer(
+        config_path=project_path(args.config),
+        model_ckpt=project_path(args.ckpt),
+        stats_json_path=(project_path(args.stats_json) if args.stats_json else None),
+        threshold=args.threshold,
+        device=args.device,
+        aggregate=args.aggregate,
+        kofn_k=args.kofn_k,
+        use_amp=True,
+    )
+
+    iq = _load_iq_file(project_path(args.iq_path), args.datatype)
+    mask, probs = infer.infer_array(iq, args.sr)
+
+    # Imprime salida resumida
+    print("\n=== RESULTADO ===")
+    print(f"Nº de PRBs: {mask.shape[0]}")
+    print(f"% PRBs jamming: {100.0 * mask.mean():.2f}%")
+    # Si quieres volcar arrays completos:
+    # np.save("mask.npy", mask.astype(np.uint8))
+    # np.save("probs.npy", probs.astype(np.float32))
+
+
+if __name__ == "__main__":
+    main()

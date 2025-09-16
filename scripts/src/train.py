@@ -137,7 +137,7 @@ def run():
 
     with mlflow.start_run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
-        mlflow.set_tag("mlflow.runName", f"LS_Adam_WeightClass_{batch_size}_batch_{mlflow.active_run().info.run_id}")
+        mlflow.set_tag("mlflow.runName", f"SIMPLE_LS_Adam_WeightClass_{batch_size}_batch_{mlflow.active_run().info.run_id}")
 
         #Guardar parámetros: 
         mlflow.log_param("threshold", threshold)
