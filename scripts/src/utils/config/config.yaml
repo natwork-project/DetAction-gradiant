@@ -17,7 +17,7 @@ nfft: 1572864
 hop: 1572864               # sin solape (puedes probar hop = nfft//2 después)
 scs_hz: 15000              # o 30000
 fragment_size: 8192        # 1 PRB = 8192 bins
-step: 1.0                  # sin solape en frecuencia
+step: 0.7                  # solape en frecuencia
 num_signals_per_class_by_label:
   "5G": 156
   "jamming": 301

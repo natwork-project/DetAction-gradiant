@@ -89,7 +89,7 @@ def load_specific_signals():
     collection = client[DB_NAME][COLLECTION_NAME]
 
     sig_ids = [
-        "63ff6a2305d30049adb87e92",
+        "661907d48f868bf75ba80a41",
         "654509a03f0ce5ffcc900bba",
         "654510905d76fbe03b317c5a",
         "65450a72e8b0409d6a42cc59"

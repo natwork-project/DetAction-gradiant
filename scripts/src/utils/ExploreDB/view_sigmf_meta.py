@@ -8,6 +8,7 @@ from datetime import datetime
 from collections import Counter
 from copy import deepcopy
 from pymongo import MongoClient
+from bson import ObjectId
 
 # Usa tu util de config para rutas (results_path, etc.)
 from NATWORK.scripts.src.utils.config import load_config
@@ -250,7 +251,7 @@ def main():
     CONFIGURACIÓN: ajusta estos valores y ejecuta con tu .sh (sin flags).
     """
     # --- Filtro específico que quieres ahora ---
-    TARGET_DAY = "2024-09-16"         # <-- cambia el día aquí (YYYY-MM-DD)
+    TARGET_DAY = "2023-11-06"         # <-- cambia el día aquí (YYYY-MM-DD)
     TARGET_LABELS = ["Jamming", "jamming"]
 
     # --- MODO: "mongo" o "file" ---
@@ -283,7 +284,11 @@ def main():
         if PICK_BY_ID:
             # Si das un _id concreto, priorízalo
             client = MongoClient(MONGO_URI)
-            full_doc = client[DB_NAME][COL_NAME].find_one({"_id": PICK_BY_ID})
+            try:
+                oid = ObjectId(PICK_BY_ID)
+            except Exception:
+                raise ValueError(f"PICK_BY_ID no es un ObjectId válido: {PICK_BY_ID}")
+            full_doc = client[DB_NAME][COL_NAME].find_one({"_id": oid})
             if not full_doc:
                 raise ValueError(f"No se encontró documento con _id='{PICK_BY_ID}'")
         else:

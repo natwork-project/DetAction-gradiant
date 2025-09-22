@@ -18,9 +18,9 @@ from typing import Tuple, Optional, Literal
 import numpy as np
 import torch
 
-from utils.config import load_config
+from NATWORK.scripts.src.utils.config import load_config
 from NATWORK.scripts.src.models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
-from NATWORK.scripts.src.utils.prepare_dataset_from_mongo import resample_full_signal
+from NATWORK.scripts.src.utils.prepare_dataset_from_mongo import resample_full_signal, stft_windows, spectrum_from_window, prb_fragmenter_exact
 
 
 
@@ -47,7 +47,7 @@ class PRBInferencer:
         stats_json_path: Optional[str] = None,
         threshold: Optional[float] = None,
         device: Optional[str] = None,
-        aggregate: Literal["mean", "max", "kofn"] = "mean",
+        aggregate: Literal["mean", "max", "kofn"] = "max",
         kofn_k: int = 1,
         use_amp: bool = True,
     ):
@@ -170,16 +170,46 @@ class PRBInferencer:
 
         Returns:
             prbs: np.ndarray con shape (T, N_prb, 2, fragN) y dtype float32
-                  (canales: [real, imag] en frecuencia)
+                (canales: [real, imag] en frecuencia)
         """
-        # TODO: implementaremos estos tres helpers a continuación
-        # - _stft_windows
-        # - _spectrum_from_window
-        # - _prb_fragmenter_exact
+        fs   = self.fs
+        nfft = self.nfft
+        hop  = self.hop
+        scs  = self.scs_hz
+        fragN = self.fragN
 
-        raise NotImplementedError(
-            "Falta implementar _preprocess_to_prbs (STFT → PRBs). Lo hacemos en el siguiente paso."
-        )
+        # Recorremos ventanas STFT
+        prbs_per_window = []
+        T = 0
+
+        # Nota: en inferencia no aplicamos recorte por BW (bw_hz=None) salvo que lo quieras parametrizar
+        bw_hz = None
+
+        for seg, w in stft_windows(x, nfft=nfft, hop=hop):
+            spec = spectrum_from_window(seg, w, nfft)
+            frags, n_prb = prb_fragmenter_exact(
+                spec_complex=spec,
+                fs=fs,
+                scs_hz=scs,
+                nfft=nfft,
+                fragment_size=fragN,
+                bw_hz=bw_hz
+            )
+            # frags: lista de longitud N_prb con arrays (2, fragN)
+            if not frags:
+                continue
+
+            # apilar -> (N_prb, 2, fragN)
+            window_prbs = np.stack(frags, axis=0).astype(np.float32)
+            prbs_per_window.append(window_prbs)
+            T += 1
+
+        if T == 0:
+            raise ValueError("La STFT no generó ninguna ventana válida (¿señal demasiado corta?).")
+
+        # Apilamos en eje temporal -> (T, N_prb, 2, fragN)
+        prbs = np.stack(prbs_per_window, axis=0).astype(np.float32)
+        return prbs
 
     def _normalize_prbs(self, prbs: np.ndarray) -> np.ndarray:
         """
@@ -191,10 +221,15 @@ class PRBInferencer:
         Returns:
             prbs_norm: mismo shape y dtype
         """
-        # TODO: replicaremos exactamente normalize_frag canal a canal
-        raise NotImplementedError(
-            "Falta implementar _normalize_prbs. Lo hacemos en el siguiente paso."
-        )
+        # prbs[..., 0, :] = canal real, prbs[..., 1, :] = canal imag
+        prbs_norm = prbs.copy()
+
+        # Real
+        prbs_norm[:, :, 0, :] = (prbs_norm[:, :, 0, :] - self.mu_r) / (self.std_r + 1e-6)
+        # Imag
+        prbs_norm[:, :, 1, :] = (prbs_norm[:, :, 1, :] - self.mu_i) / (self.std_i + 1e-6)
+
+        return prbs_norm.astype(np.float32, copy=False)
 
     @torch.no_grad()
     def _forward_probs(self, prbs: np.ndarray, batch_size: int = 1024) -> np.ndarray:
@@ -207,33 +242,33 @@ class PRBInferencer:
         Returns:
             probs: np.ndarray (T, N_prb), float32 en [0,1]
         """
-        T, Np, C, N = prbs.shape
-        assert C == 2 and N == self.fragN
+        # prbs: (T, Np, 2, N)
+        T, Np, C, N = prbs.shape  # C=2
+        flat = prbs.reshape(T * Np, C, N)                       # (B, 2, N)
 
-        # Reorganiza a (T*Np, 1, 2, fragN)
-        flat = prbs.reshape(T * Np, C, N)
-        flat = np.expand_dims(flat, axis=1)  # (B, 1, 2, N)
-        B = flat.shape[0]
+        # === LAYOUT A (el de entrenamiento): (B, 1, 2, N) ===
+        batch_np_all = np.expand_dims(flat, axis=1)             # (B, 1, 2, N)
+        B = batch_np_all.shape[0]
 
         probs_out = np.empty((B,), dtype=np.float32)
 
         i = 0
         while i < B:
             j = min(i + batch_size, B)
-            batch_np = flat[i:j]  # (b, 1, 2, N)
-            batch = torch.from_numpy(batch_np).to(self.device)
+            chunk = np.ascontiguousarray(batch_np_all[i:j], dtype=np.float32)  # (b,1,2,N)
+            batch = torch.from_numpy(chunk).to(self.device)
 
             if self.use_amp and self.device.type == "cuda":
                 with torch.cuda.amp.autocast(dtype=torch.float16):
                     logits = self.model(batch)
-                    # CrossEntropy → logits shape (b, n_classes)
-                    probs = torch.softmax(logits, dim=1)[:, 1]  # prob de 'jamming'
+                    probs = torch.softmax(logits, dim=1)[:, 1]
             else:
                 logits = self.model(batch)
                 probs = torch.softmax(logits, dim=1)[:, 1]
 
             probs_out[i:j] = probs.detach().float().cpu().numpy()
             i = j
+
 
         # (T, N_prb)
         return probs_out.reshape(T, Np)
@@ -290,7 +325,7 @@ def main():
     parser.add_argument("--ckpt", required=True, help="Ruta al checkpoint del modelo (.pth)")
     parser.add_argument("--stats-json", default=None, help="Ruta a mean_var_step_*.json (si norm_fragments=true)")
     parser.add_argument("--threshold", type=float, default=None, help="Umbral de decisión (si no, usa config.threshold)")
-    parser.add_argument("--aggregate", choices=["mean", "max", "kofn"], default="mean", help="Estrategia de agregación temporal")
+    parser.add_argument("--aggregate", choices=["mean", "max", "kofn"], default="max", help="Estrategia de agregación temporal")
     parser.add_argument("--kofn-k", type=int, default=1, help="K para estrategia kofn")
     parser.add_argument("--device", default=None, help="cpu/cuda (por defecto usa config.device)")
     # Entrada IQ
@@ -307,7 +342,7 @@ def main():
         device=args.device,
         aggregate=args.aggregate,
         kofn_k=args.kofn_k,
-        use_amp=True,
+        use_amp=False,
     )
 
     iq = _load_iq_file(project_path(args.iq_path), args.datatype)
@@ -317,6 +352,11 @@ def main():
     print("\n=== RESULTADO ===")
     print(f"Nº de PRBs: {mask.shape[0]}")
     print(f"% PRBs jamming: {100.0 * mask.mean():.2f}%")
+    rows_all = [(int(i), int(mask[i]), float(probs[i])) for i in range(mask.shape[0])]
+    print("PRB\tJAM\tPROB")
+    for prb, flg, p in rows_all:
+        print(f"{prb}\t{flg}\t{p:.4f}")
+
     # Si quieres volcar arrays completos:
     # np.save("mask.npy", mask.astype(np.uint8))
     # np.save("probs.npy", probs.astype(np.float32))
