@@ -11,6 +11,8 @@ from pymongo import MongoClient
 from fractions import Fraction
 from scipy.signal import resample_poly
 from typing import List
+from sklearn.metrics import confusion_matrix
+import itertools
 from NATWORK.scripts.src.utils.config import load_config
 from NATWORK.scripts.src.utils.plot_spectrum import plot_spectrogram, plot_spectrum
 from NATWORK.scripts.src.utils.mongo_utils import print_comments_by_label
@@ -310,7 +312,7 @@ def collect_candidates(collection, class_labels, exclude_days=None, filter_combi
 
         sr = _parse_float_safe(g.get("core:sample_rate"))
         dt = g.get("core:datatype")
-        if sr is None:  # sin SR no podemos normalizar BW → usa todo
+        if sr is None:  # sin SR no podemos normalizar BW → usa todo (pero se puede forzar mitad para jamming más abajo)
             sr = 1.0
 
         for label in class_labels:
@@ -341,14 +343,29 @@ def collect_candidates(collection, class_labels, exclude_days=None, filter_combi
                 if bw_hz is not None:
                     break
 
+            # Para jamming únicamente:
+            # - Si no hay bw_hz o si el ratio indica banda ≈ SR (r >= 0.95),
+            #   entonces para Jamming asumimos 0.5 (mitad centrada).
+            # - Para otras clases (ej. 5G) mantenemos el comportamiento anterior: 1.0.
             if bw_hz is None:
-                bw_ratio = 1.0
+                if label.strip().lower() == "jamming":
+                    bw_ratio = 0.5   # CHANGED: asume mitad de la banda para jamming sin BW
+                else:
+                    bw_ratio = 1.0
             else:
                 r = bw_hz / sr if sr > 0 else 1.0
+                # Si el BW cubre casi toda la SR o está mal (r <= 0), tratamos como "no fiable".
                 if r >= 0.95 or r <= 0:
-                    bw_ratio = 1.0
+                    if label.strip().lower() == "jamming":
+                        bw_ratio = 0.5   # CHANGED: si jamming y metadata dice "todo", forzamos mitad
+                    else:
+                        bw_ratio = 1.0
                 else:
                     bw_ratio = max(0.0, min(1.0, r))
+
+            # DEBUG: imprime cómo hemos interpretado bw_ratio (opcional)
+            if config.get("NAT_DEBUG_BW_RATIO", False):
+                print(f"[collect_candidates] id={doc.get('_id')} label={label} bw_hz={bw_hz} sr={sr} => bw_ratio={bw_ratio}")
 
             by_label[label].append({
                 "_id": str(doc["_id"]),
@@ -357,6 +374,7 @@ def collect_candidates(collection, class_labels, exclude_days=None, filter_combi
                 "bw_ratio": float(bw_ratio),
             })
     return by_label
+
 
 
 def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split: float = 0.80):
@@ -475,17 +493,27 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                     #Obtener recorte del BW
                     bw_hz = None
                     if 0.0 < central_fraction < 1.0:
-                        bw_hz = float(central_fraction) * float(sig_rate)  # conserva el ancho en Hz, independiente del resample
+                        bw_hz = float(central_fraction) * float(fs)  # conserva el ancho en Hz, independiente del resample
+                    
+                    # Predefine variables de PRB por si no hay recorte (para las de 5G)
+                    total_prbs = nfft // fragN
+                    n_prb_max = nfft // fragN          # número de PRBs que caben en una ventana completa
+                    n_prb_use = n_prb_max              # por defecto, usamos toda la banda si no recortamos
+
                     # Cap a lo que cabe en esta STFT y a múltiplo de PRB
                     if bw_hz is not None:
                         # nº de PRBs solicitados según metadatos
                         n_prb_req = int(round(bw_hz / bw_prb))
-                        # nº de PRBs que caben en esta STFT (entero exacto con tu config)
-                        n_prb_max = nfft // fragN
                         # limita
                         n_prb_use = max(1, min(n_prb_req, n_prb_max))
                         # obliga a múltiplo de PRB exacto
                         bw_hz = n_prb_use * bw_prb
+
+                    # --- DEBUG: log del recorte a nivel señal/label ---
+                    if config.get("NAT_DEBUG_RECORTE", False):
+                        print(f"[RECORTE] label={label} id={sig_id} cf={central_fraction:.2f} "
+                            f"-> n_prb_use={n_prb_use}/{total_prbs} "
+                            f"(esperado ~{int(round(total_prbs*central_fraction))})")
 
                     # Espectrograma(s) de fragmentos (solo los 3 primeros para no saturar disco)
                     if config.get("generate_spectrograms", False):

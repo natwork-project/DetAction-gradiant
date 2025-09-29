@@ -4,7 +4,7 @@ n_classes: 2
 batch_size: 128
 epochs: 150
 learning_rate: 0.001
-threshold: 0.5
+threshold: 0.7
 model_params:
   kernels: [3, 3, 3, 3]
   stride: [2, 2, 2, 2]
@@ -36,5 +36,7 @@ images_path: "NATWORK/Images"
 generate_spectrograms: false
 print_core_comments: false
 debug_fft: true
+NAT_DEBUG_BW_RATIO: true
+NAT_DEBUG_RECORTE: true
 
 

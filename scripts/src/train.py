@@ -8,7 +8,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 from sklearn.metrics import f1_score
-
+import itertools
+from sklearn.metrics import confusion_matrix
 from torch.utils.data import DataLoader
 from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning
 from utils.signal_dataset_fft import SignalDatasetFFT
@@ -109,6 +110,34 @@ def plot_metrics(history, images_path):
     plt.savefig(project_path(f"{images_path}/roc_curve.png"))
     plt.close()
 
+# --- NUEVO: helper para plotear y guardar CM ---
+def plot_and_save_cm(cm, class_names, out_png, normalize=False, title="Confusion matrix"):
+    if normalize:
+        cm = cm.astype(np.float64)
+        row_sums = cm.sum(axis=1, keepdims=True)
+        cm = np.divide(cm, np.maximum(row_sums, 1e-12))
+
+    plt.figure()
+    plt.imshow(cm, interpolation='nearest', cmap=plt.cm.Blues)
+    plt.title(title)
+    plt.colorbar()
+    tick_marks = np.arange(len(class_names))
+    plt.xticks(tick_marks, class_names, rotation=45, ha="right")
+    plt.yticks(tick_marks, class_names)
+
+    fmt = ".2f" if normalize else "d"
+    thresh = (cm.max() + cm.min()) / 2.0
+    for i, j in itertools.product(range(cm.shape[0]), range(cm.shape[1])):
+        plt.text(j, i, format(cm[i, j], fmt),
+                 horizontalalignment="center",
+                 color="white" if cm[i, j] > thresh else "black")
+
+    plt.ylabel("True label")
+    plt.xlabel("Predicted label")
+    plt.tight_layout()
+    plt.savefig(out_png, dpi=150, bbox_inches="tight")
+    plt.close()
+
 
 def run():
 
@@ -197,6 +226,11 @@ def run():
         last_model_path = f"{results_path}/last_model.pth"
         history = {k: [] for k in ["train_loss", "train_accuracy", "val_loss", "val_accuracy", "val_f1_score", "val_recall", "val_precision", "false_positive_rate", "true_positive_rate", "AUC"]}
 
+        #Para el CM
+        best_cm_at_05 = None
+        best_cm_at_bestthr = None
+        best_thr_at_best_epoch = None
+
         # Para early stopping: 
         patience = 20
         counter = 0
@@ -257,6 +291,15 @@ def run():
                 mlflow.log_metric("best_epoch_thr", best_thr)
                 mlflow.log_metric("best_epoch_f1", best_f1)
                 counter = 0 #reiniciamos el contador de early stopping
+
+                best_cm_at_05 = cm
+
+                # CM al "mejor umbral por F1" de esta epoch
+                pos_scores = all_probs  # ya es la prob. de la clase 1
+                y_pred_best = (pos_scores >= best_thr).astype(int)  # uso >= por consistencia
+                best_cm_at_bestthr = confusion_matrix(all_labels, y_pred_best)
+                best_thr_at_best_epoch = float(best_thr)
+
             else:
                 counter += 1
                 print(f"⚠️ No mejora en AUC. Paciencia: {counter}/{patience}\n")
@@ -286,6 +329,41 @@ def run():
         mlflow.log_artifact(f"{images_path}/precision_plot.png")
         mlflow.log_artifact(f"{images_path}/roc_curve.png")
 
+        # Guardar y loguear las CM del mejor modelo
+        if best_cm_at_05 is not None:
+            os.makedirs(images_path, exist_ok=True)
+
+            # CM threshold = 0.5
+            cm05_png = os.path.join(images_path, "best_cm_thr_0p5.png")
+            plot_and_save_cm(best_cm_at_05, class_names=["5G","jamming"],
+                            out_png=cm05_png, normalize=False,
+                            title="Best epoch CM @ thr=0.5")
+            mlflow.log_artifact(cm05_png)
+
+            cm05n_png = os.path.join(images_path, "best_cm_thr_0p5_norm.png")
+            plot_and_save_cm(best_cm_at_05, class_names=["5G","jamming"],
+                            out_png=cm05n_png, normalize=True,
+                            title="Best epoch CM (normalized) @ thr=0.5")
+            mlflow.log_artifact(cm05n_png)
+
+        if best_cm_at_bestthr is not None:
+            # CM best threshold
+            cm_bestthr_png = os.path.join(images_path, "best_cm_thr_f1.png")
+            plot_and_save_cm(best_cm_at_bestthr, class_names=["5G","jamming"],
+                            out_png=cm_bestthr_png, normalize=False,
+                            title=f"Best epoch CM @ thr={best_thr_at_best_epoch:.2f}")
+            mlflow.log_artifact(cm_bestthr_png)
+
+            cm_bestthr_n_png = os.path.join(images_path, "best_cm_thr_f1_norm.png")
+            plot_and_save_cm(best_cm_at_bestthr, class_names=["5G","jamming"],
+                            out_png=cm_bestthr_n_png, normalize=True,
+                            title=f"Best epoch CM (normalized) @ thr={best_thr_at_best_epoch:.2f}")
+            mlflow.log_artifact(cm_bestthr_n_png)
+
+            # También guarda los arrays crudos por si quieres inspección posterior
+            np.save(os.path.join(images_path, "best_cm_thr_0p5.npy"), best_cm_at_05)
+            np.save(os.path.join(images_path, "best_cm_thr_f1.npy"), best_cm_at_bestthr)
+
         # Subir pesos del modelo
         mlflow.log_artifact(best_model_path)
         mlflow.log_artifact(last_model_path)
@@ -306,7 +384,6 @@ def run():
         print("✅ Entrenamiento completado. Revisa MLflow para métricas y modelos.")
         duration = time.time() - start_time
         print(f"\n🕒 Tiempo total de ejecución: {duration:.2f} segundos")
-
 
 if __name__ == "__main__":
     run()

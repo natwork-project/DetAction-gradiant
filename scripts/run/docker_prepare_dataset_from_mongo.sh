@@ -1,5 +1,4 @@
 #!/bin/bash
-
 docker run --rm -it --gpus all --name jpose_natwork \
   --network mongodb_network \
   -v /home/jpose/NATWORK/COM-NATWORK-PR-01531-DetAction:/app/NATWORK \

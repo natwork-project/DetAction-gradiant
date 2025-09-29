@@ -38,7 +38,7 @@ def validate_model(model, val_loader, loss_fn, device, threshold):
     all_labels = np.array(all_labels)
 
     # Aplicar threshold para sacar predicciones finales
-    preds = (all_probs > threshold).astype(int)
+    preds = (all_probs >= threshold).astype(int)
 
     # Accuracy
     val_accuracy = (preds == all_labels).sum() / len(all_labels)
