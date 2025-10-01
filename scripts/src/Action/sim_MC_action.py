@@ -1,9 +1,11 @@
-# sim_action_jamming.py
+# sim_MC_jamming.py
 # ------------------------------------------------------------
 # Simulación Monte Carlo de action + jamming (bloques contiguos opcionales)
 # - Modos de demanda: "rho", "per_ue_fixed", "total_fixed"
 # - Modos de jamming: "random" (PRBs i.i.d.) o "blocks" (bloques contiguos)
-# - Guarda CSV y 4 PNGs en carpetas nombradas con MODE y JAM_MODE
+# - Guarda CSV y PNGs en carpetas nombradas con MODE y JAM_MODE
+# - Guarda 2 imágenes de máscara de PRBs (mid + max) con colores
+# - Guarda 2 imágenes de SNR por PRB (mid + max) con máscara superpuesta
 # ------------------------------------------------------------
 
 import os
@@ -12,6 +14,9 @@ from datetime import datetime
 
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.colors import ListedColormap
+from matplotlib.patches import Rectangle
+from matplotlib.lines import Line2D
 
 from NATWORK.scripts.src.Action.action_scheduler import SimpleScheduler
 from NATWORK.scripts.src.utils.config import load_config
@@ -21,36 +26,39 @@ from NATWORK.scripts.src.utils.config import load_config
 # ============================================================
 
 # --- Selector de experimento (demanda) ---
-MODE = "rho"   # options: "rho" | "per_ue_fixed" | "total_fixed"
+MODE = "per_ue_fixed"   # options: "rho" | "per_ue_fixed" | "total_fixed"
 
 # --- Selector de jamming ---
 JAM_MODE = "blocks"   # options: "random" | "blocks"
-JAM_BLOCK_SIZE = 4    # tamaño en PRBs de cada bloque (only for JAM_MODE == "blocks")
+JAM_BLOCK_SIZE = 4    # tamaño en PRBs de cada bloque (solo para JAM_MODE == "blocks")
 
 # --- Sistema / escenario ---
 NUM_PRBS_DEFAULT   = 50
 USERS_LIST_DEFAULT = (5, 10, 20)
-JAM_FRACS_DEFAULT  = np.linspace(0.0, 0.7, 8)
+JAM_FRACS_DEFAULT  = np.linspace(0.0, 0.7, 8)  # orden ascendente
 TRIALS_PER_POINT   = 200
 RANDOM_SEED        = 42
 
 # --- Carga objetivo (solo si MODE == "rho") ---
-TARGET_LOAD_RHO    = 0.80  # e.g., 0.8 => in jam=0 the system is loaded ~80%
+TARGET_LOAD_RHO    = 0.80  # p.ej., 0.8 => en jam=0 la curva ~80%
 
-# --- Demanda por UE (if MODE == "per_ue_fixed") ---
+# --- Demanda por UE (si MODE == "per_ue_fixed") ---
 DEMAND_MODE        = "random_uniform"      # "random_uniform" | "fixed"
 DEMAND_MIN_MBPS    = 1.0
 DEMAND_MAX_MBPS    = 10.0
 DEMAND_FIXED_MBPS  = 10.0
 
-# --- Demanda total (if MODE == "total_fixed") ---
-TOTAL_DEMAND_MBPS  = 100.0  # total demand to split among UEs
+# --- Demanda total (si MODE == "total_fixed") ---
+TOTAL_DEMAND_MBPS  = 100.0  # total a repartir entre UEs
 
 # --- Modelo de canal (SNR por UE/PRB, en dB) ---
 SNR_USER_MIN_DB    = 5.0
 SNR_USER_MAX_DB    = 25.0
 SNR_PRB_JITTER_STD = 1.5
 SNR_CLIP_DB        = (-10.0, 40.0)
+
+# --- Cómo agregar SNR de los UEs para el plot SNR+mask ---
+SNR_AGG_KIND       = "mean"  # "mean" | "max"
 
 # --- Físico PRB ---
 B_PRB_HZ           = 180e3  # 12 * 15 kHz
@@ -143,15 +151,106 @@ def generate_jamming_mask_blocks(num_prbs, jam_frac, block_size, rng):
         return np.zeros(num_prbs, dtype=bool)
     mask = np.zeros(num_prbs, dtype=bool)
     attempts = 0
-    # Añadir bloques aleatorios hasta cubrir target
-    while mask.sum() < target and attempts < target * 10:
+    # Añadir bloques aleatorios hasta cubrir target (pueden solaparse)
+    while mask.sum() < target and attempts < max(1, target * 10):
         start = rng.integers(0, num_prbs)
-        # indices with wrap-around
         idxs = (np.arange(start, start + block_size) % num_prbs)
         mask[idxs] = True
         attempts += 1
-    # Si hemos excedido, eso está bien; el objetivo es aproximar target.
     return mask
+
+# ============================================================
+# ===================   FUNCIONES DE PLOT   ==================
+# ============================================================
+
+def save_mask_plot(mask, label, outpath):
+    """
+    Dibuja la máscara jam/libre con colores discretos y guarda PNG.
+    """
+    m = mask.astype(int)[np.newaxis, :]  # 1xP
+    cmap = ListedColormap(["#1f77b4", "#d62728"])  # azul=libre(0), rojo=jam(1)
+    plt.figure(figsize=(10, 1.6))
+    plt.imshow(m, aspect="auto", cmap=cmap, vmin=0, vmax=1)
+    plt.yticks([0], [label])
+    plt.xticks(
+        ticks=np.linspace(0, m.shape[1]-1, min(m.shape[1], 11), dtype=int),
+        labels=[str(int(x)) for x in np.linspace(0, m.shape[1]-1, min(m.shape[1], 11))]
+    )
+    plt.xlabel("Índice de PRB")
+    plt.title(f"Máscara de jamming — {label} (azul=libre, rojo=jam)")
+    plt.tight_layout()
+    plt.savefig(outpath, dpi=150)
+    plt.close()
+
+def save_snr_with_mask_plot(snr_prbs_2d, mask, label, outpath, agg_kind="mean"):
+    """
+    Dibuja SNR agregada por PRB como un mapa de calor (1xP) y superpone la máscara de jamming.
+    agg_kind: "mean" o "max" sobre el eje de UEs.
+    - SNR agregada se muestra con colormap ("viridis").
+    - PRBs jammeados se pintan en rojo translúcido (alpha ~0.55).
+    - Además, se dibuja un borde rojo alrededor de bloques contiguos jammeados (muy visible).
+    """
+    # === 1. Agregar SNR por PRB ===
+    if agg_kind == "mean":
+        snr_agg = snr_prbs_2d.mean(axis=0)  # (P,)
+        agg_name = "media"
+    elif agg_kind == "max":
+        snr_agg = snr_prbs_2d.max(axis=0)   # (P,)
+        agg_name = "máximo"
+    else:
+        raise ValueError("agg_kind debe ser 'mean' o 'max'")
+
+    # === 2. Crear figura base ===
+    plt.figure(figsize=(12, 2.4))
+    im = plt.imshow(snr_agg[np.newaxis, :], aspect="auto", cmap="viridis")
+    cbar = plt.colorbar(im)
+    cbar.set_label(f"SNR {agg_name} por PRB (dB)")
+
+    # === 3. Superponer capa roja translúcida donde jam=True ===
+    jam_alpha = np.where(mask, 0.55, 0.0).astype(float)  # alpha más alto para destacar
+    overlay = np.zeros((1, mask.size, 4))
+    overlay[..., 0] = 1.0   # canal rojo
+    overlay[..., 3] = jam_alpha
+    plt.imshow(overlay, aspect="auto")
+
+    # === 4. Dibujar borde rojo alrededor de tramos contiguos jammeados ===
+    def contiguous_runs(b):
+        """Devuelve lista de (start, length) para runs de True consecutivos en un array booleano."""
+        runs = []
+        i, n = 0, len(b)
+        while i < n:
+            if b[i]:
+                j = i
+                while j < n and b[j]:
+                    j += 1
+                runs.append((i, j - i))
+                i = j
+            else:
+                i += 1
+        return runs
+
+    for start, length in contiguous_runs(mask):
+        # Rectangle: esquina inferior izquierda en (x=start-0.5, y=-0.5)
+        # width=length PRBs, height=1 fila (porque la imagen es 1xP)
+        rect = Rectangle((start - 0.5, -0.5), width=length, height=1.0,
+                         fill=False, edgecolor="red", linewidth=1.5)
+        plt.gca().add_patch(rect)
+
+    # === 5. Ejes, ticks y título ===
+    plt.yticks([0], [label])
+    xticks = np.linspace(0, mask.size-1, min(mask.size, 11), dtype=int)
+    plt.xticks(xticks, [str(int(x)) for x in xticks])
+    plt.xlabel("Índice de PRB")
+    plt.title(f"SNR {agg_name} por PRB con jamming (rojo) — {label}")
+
+    # === 6. Añadir leyenda para indicar qué significa el rojo ===
+    jam_patch = Line2D([0], [0], color="red", lw=6, alpha=0.55)
+    plt.legend([jam_patch], ["PRB jammeado"], loc="upper right", framealpha=0.9)
+
+    # === 7. Guardar y cerrar ===
+    plt.tight_layout()
+    plt.savefig(outpath, dpi=150)
+    plt.close()
 
 # ============================================================
 # ==============   EXPERIMENTOS + PLOTS (PNG)   =============
@@ -171,14 +270,23 @@ def experiment_and_plots(
     results_base = project_path(cfg.get("results_path", "NATWORK/scripts/results"))
     images_base  = project_path(cfg.get("images_path",  "NATWORK/Images"))
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    out_dir   = os.path.join(results_base, f"SIM_ACTION_{MODE}_{JAM_MODE}_{ts}")
-    figs_dir  = os.path.join(images_base,  f"SIM_ACTION_{MODE}_{JAM_MODE}_{ts}")
+    out_dir   = os.path.join(results_base, f"SIM_MC_{MODE}_{JAM_MODE}_{ts}")
+    figs_dir  = os.path.join(images_base,  f"SIM_MC_{MODE}_{JAM_MODE}_{ts}")
     ensure_dir(out_dir); ensure_dir(figs_dir)
 
     rows = []
     agg = {}
     jf_max = float(np.max(jam_fracs))
+    mid_index = len(jam_fracs) // 2
+    jf_mid = float(jam_fracs[mid_index])
+
     box_accum = {}
+
+    # Guardaremos (del primer trial) snr y mask para jf_mid y jf_max
+    mask_example_mid = None
+    mask_example_max = None
+    snr_example_mid = None
+    snr_example_max = None
 
     rng = np.random.default_rng(seed)
 
@@ -226,6 +334,14 @@ def experiment_and_plots(
                 else:
                     raise ValueError(f"JAM_MODE no soportado: {JAM_MODE}")
 
+                # Guardar ejemplo (primer trial) para jf_mid y jf_max
+                if t == 0 and jf == jf_mid and mask_example_mid is None:
+                    mask_example_mid = jam_mask.copy()
+                    snr_example_mid = snr_prbs_2d.copy()
+                if t == 0 and jf == jf_max and mask_example_max is None:
+                    mask_example_max = jam_mask.copy()
+                    snr_example_max = snr_prbs_2d.copy()
+
                 # --- Ensayo ---
                 out = run_one_trial(num_prbs, num_users, user_rates, snr_prbs_2d, jam_mask)
                 gm_list.append(out["global_maintained"])
@@ -252,6 +368,8 @@ def experiment_and_plots(
                   f"Atendida media={mean_g*100:5.1f}% (±{std_g*100:4.1f}%)")
 
     # --- Guardar CSV ---
+    cfg = load_config(project_path(config_path))
+    results_base = project_path(cfg.get("results_path", "NATWORK/scripts/results"))
     csv_path = os.path.join(out_dir, "sim_rows.csv")
     if rows:
         keys = list(rows[0].keys())
@@ -263,7 +381,7 @@ def experiment_and_plots(
         print("[WARN] No hay filas para CSV")
 
     # ============================
-    # ========   PLOTS   =========
+    # ========== PLOTS ===========
     # ============================
 
     # 1) Curvas: % PRBs jammeados vs % demanda atendida (media)
@@ -334,6 +452,38 @@ def experiment_and_plots(
         path_box = os.path.join(figs_dir, f"box_{MODE}_{JAM_MODE}_user_pctserved_at_{int(jf_max*100)}pctjam.png")
         plt.savefig(path_box, dpi=150)
 
+    # 5) PRB mask plots: dos imágenes (jf_mid y jf_max), con colores discretos
+    if mask_example_mid is not None:
+        path_mid_mask = os.path.join(figs_dir, f"prb_mask_{MODE}_{JAM_MODE}_at_{int(jf_mid*100)}pctjam.png")
+        save_mask_plot(mask_example_mid, f"jam={int(jf_mid*100)}% ({JAM_MODE})", path_mid_mask)
+        print("Máscara intermedia guardada en:", path_mid_mask)
+
+    if mask_example_max is not None:
+        path_max_mask = os.path.join(figs_dir, f"prb_mask_{MODE}_{JAM_MODE}_at_{int(jf_max*100)}pctjam.png")
+        save_mask_plot(mask_example_max, f"jam={int(jf_max*100)}% ({JAM_MODE})", path_max_mask)
+        print("Máscara máxima guardada en:", path_max_mask)
+
+    # 6) SNR+mask plots: dos imágenes (jf_mid y jf_max), SNR agregada + overlay de jamming
+    if mask_example_mid is not None and snr_example_mid is not None:
+        path_mid_snr = os.path.join(
+            figs_dir,
+            f"prb_snr_{SNR_AGG_KIND}_{MODE}_{JAM_MODE}_at_{int(jf_mid*100)}pctjam.png"
+        )
+        save_snr_with_mask_plot(snr_example_mid, mask_example_mid,
+                                f"jam={int(jf_mid*100)}% ({JAM_MODE})",
+                                path_mid_snr, agg_kind=SNR_AGG_KIND)
+        print("SNR+mask intermedio guardado en:", path_mid_snr)
+
+    if mask_example_max is not None and snr_example_max is not None:
+        path_max_snr = os.path.join(
+            figs_dir,
+            f"prb_snr_{SNR_AGG_KIND}_{MODE}_{JAM_MODE}_at_{int(jf_max*100)}pctjam.png"
+        )
+        save_snr_with_mask_plot(snr_example_max, mask_example_max,
+                                f"jam={int(jf_max*100)}% ({JAM_MODE})",
+                                path_max_snr, agg_kind=SNR_AGG_KIND)
+        print("SNR+mask máximo guardado en:", path_max_snr)
+
     # Rutas
     print("\nImágenes guardadas en:", figs_dir)
     print(" -", path_curve)
@@ -341,6 +491,14 @@ def experiment_and_plots(
     print(" -", path_hist)
     if data_box:
         print(" -", path_box)
+    if mask_example_mid is not None:
+        print(" -", path_mid_mask)
+    if mask_example_max is not None:
+        print(" -", path_max_mask)
+    if mask_example_mid is not None and snr_example_mid is not None:
+        print(" -", path_mid_snr)
+    if mask_example_max is not None and snr_example_max is not None:
+        print(" -", path_max_snr)
 
     return csv_path, figs_dir
 
