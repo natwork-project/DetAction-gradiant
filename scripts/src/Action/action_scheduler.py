@@ -1,4 +1,5 @@
 import numpy as np
+import os, json
 
 class Scheduler:
     def __init__(self, num_users, user_rates, num_prbs, snr_prbs):
@@ -97,15 +98,30 @@ class OptimizedScheduler(Scheduler):
         pass
 
 if __name__ == "__main__":
-    import numpy as np
 
+    #1 - CARGAR OUTPUT DE INFERENCIA
+    # Ruta a los metadatos de inferencia
+    infer_meta_path = "./NATWORK/scripts/results/INFER_20251001_120523/metadata.json"
+
+    with open(infer_meta_path, "r", encoding="utf-8") as f:
+        meta = json.load(f)
+
+    mask_path  = meta["arrays"]["mask_path"]
+    probs_path = meta["arrays"]["probs_path"]  # opcional, por ahora no lo usamos
+
+    mask = np.load(mask_path).astype(bool)     # (P,) True=jamming
+    # probs = np.load(probs_path).astype(np.float32)  # (P,) opcional (futuro)
+
+    P = mask.shape[0]
+
+    # 2) Parámetros de ejemplo para probar scheduling
+    num_prbs = P
     num_users = 3
-    num_prbs = 6
     n_slots = 5
 
     # Inicialización fija para el primer slot
     user_rates = np.array([8, 15, 6])
-    snr_prbs = np.array([10, 25, 8, 22, 14, 16])
+    snr_prbs = np.random.randint(5, 30, size=num_prbs)
 
     scheduler = SimpleScheduler(num_users, user_rates, num_prbs, snr_prbs)
 
@@ -113,8 +129,15 @@ if __name__ == "__main__":
         # Simulamos cambios aleatorios en SNR y tasas
         user_rates = np.random.randint(5, 20, size=num_users)
         snr_prbs = np.random.randint(5, 30, size=num_prbs)
-        # Simulamos jamming: cada PRB tiene un 30% de probabilidad de estar jammeado
-        jamming_mask = np.random.rand(num_prbs) < 0.3
+        jamming_mask = mask
+
+        #Validación
+        assert len(jamming_mask) == num_prbs, "La máscara de jamming debe tener longitud = num_prbs"
+        if snr_prbs.ndim == 1:
+            assert len(snr_prbs) == num_prbs, "snr_prbs 1D debe tener longitud = num_prbs"
+        elif snr_prbs.ndim == 2:
+            assert snr_prbs.shape[1] == num_prbs, "snr_prbs 2D debe ser (num_users, num_prbs)"
+
 
         # Actualizamos parámetros del scheduler para este slot
         scheduler.update_params(jamming_mask, num_users, user_rates, snr_prbs)

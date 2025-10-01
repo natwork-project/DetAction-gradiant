@@ -166,7 +166,7 @@ def run():
 
     with mlflow.start_run():
         print(f"🚀 MLflow Run iniciado - ID: {mlflow.active_run().info.run_id}")
-        mlflow.set_tag("mlflow.runName", f"SIMPLE_LS_Adam_WeightClass_{batch_size}_batch_{mlflow.active_run().info.run_id}")
+        mlflow.set_tag("mlflow.runName", f"Conv5_LS_Adam_WeightClass_{batch_size}_batch_{mlflow.active_run().info.run_id}")
 
         #Guardar parámetros: 
         mlflow.log_param("threshold", threshold)
@@ -189,7 +189,7 @@ def run():
             n_classes=config["n_classes"],
             params=config["model_params"],
             is_complex=config["is_complex"],
-            use_conv_head=False
+            use_conv_head=True
         ).to(device)
 
         # Cargar datasets preprocesados y obtener pesos para la loss
@@ -296,7 +296,7 @@ def run():
 
                 # CM al "mejor umbral por F1" de esta epoch
                 pos_scores = all_probs  # ya es la prob. de la clase 1
-                y_pred_best = (pos_scores >= best_thr).astype(int)  # uso >= por consistencia
+                y_pred_best = (pos_scores >= best_thr).astype(int) 
                 best_cm_at_bestthr = confusion_matrix(all_labels, y_pred_best)
                 best_thr_at_best_epoch = float(best_thr)
 

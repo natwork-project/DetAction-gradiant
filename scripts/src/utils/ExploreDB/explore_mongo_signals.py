@@ -8,6 +8,7 @@ import numpy as np
 from pymongo import MongoClient
 from collections import Counter
 from datetime import datetime
+import re  # [NEW] para el regex del comentario "5G + jamming"
 
 from NATWORK.scripts.src.utils.config import load_config
 
@@ -84,7 +85,7 @@ def extract_rows(doc, allowed_labels=None):
 
         detail = ann.get("signal:detail", {}) or {}
 
-        # 2) BW por detail.bandwidth (tal como lo traes; si quieres parser con unidades, te lo paso luego)
+        # 2) BW por detail.bandwidth (asume Hz)
         detail_bw = detail.get("bandwidth")
         try:
             if detail_bw is not None and str(detail_bw).strip() != "":
@@ -97,7 +98,6 @@ def extract_rows(doc, allowed_labels=None):
         # 3) Preferencia: detail primero, fallback a edges
         ann_bw = detail_bw if detail_bw is not None else edge_bw
         bw_src = "detail" if detail_bw is not None else ("edges" if edge_bw is not None else None)
-
 
         rows.append({
             "_id": str(doc.get("_id", "")),
@@ -148,7 +148,6 @@ def plot_counts_by_day(date_strings, title, path):
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
-
 
 def make_out_dir(config, sub="EDA"):
     base = project_path(config.get("results_path", "NATWORK/scripts/results"))
@@ -307,7 +306,69 @@ def plot_coverage_by_day_stacked(tot_by_day, have_by_day, title, path):
     plt.savefig(path, dpi=150)
     plt.close()
 
+# ============================
+# [NEW] Timeline split por comentario "5G + jamming"
+# ============================
+def plot_counts_by_day_jamming_split(rows, title, path):
+    """
+    Genera barras apiladas por día SOLO para jamming/Jamming,
+    separando:
+      - base (azul): anotaciones SIN comentario de '5G + jamming'
+      - top  (naranja): anotaciones CON comentario que cumple el patrón.
 
+    El patrón es robusto a espacios y mayúsculas:
+      ^(real 5g signal mixed with jamming | 5g + jamming)
+    """
+    # Patrón robusto (insensible a mayúsculas y espacios); incluye "5g + jamming"
+    # y "real 5g signal mixed with jamming"
+    pattern = re.compile(
+        r"^(real\s*5g\s*signal\s*mixed\s*with\s*jamming|5g\s*\+\s*jamming)",
+        re.IGNORECASE
+    )
+
+    counts_match = Counter()   # CON comentario "5G + jamming"
+    counts_nomatch = Counter() # SIN ese comentario
+
+    for r in rows:
+        lbl = (r.get("label") or "")
+        # Solo procesamos jamming (aunque rows ya vengan filtradas)
+        if str(lbl).strip().lower() != "jamming":
+            continue
+
+        day = day_from_iso(r.get("cap_datetime"))
+        if not day:
+            continue
+
+        comment = str(r.get("comment") or "")
+        if pattern.search(comment):
+            counts_match[day] += 1
+        else:
+            counts_nomatch[day] += 1
+
+    if not counts_match and not counts_nomatch:
+        return
+
+    # Eje X: todos los días presentes en cualquiera de los dos contadores
+    days = sorted(set(counts_match.keys()) | set(counts_nomatch.keys()))
+    vals_nomatch = [counts_nomatch.get(d, 0) for d in days]
+    vals_match   = [counts_match.get(d, 0)   for d in days]
+
+    # Ancho dinámico
+    width = max(9, int(len(days) * 0.4))
+    x = np.arange(len(days))
+
+    plt.figure(figsize=(width, 5))
+    # Base: SIN comentario "5G + jamming"
+    plt.bar(x, vals_nomatch, label="jamming sin '5G + jamming'", zorder=2)
+    # Encima: CON comentario
+    plt.bar(x, vals_match, bottom=vals_nomatch, label="jamming con '5G + jamming'", zorder=2)
+
+    plt.xticks(x, days, rotation=75)
+    plt.title(title)
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(path, dpi=150)
+    plt.close()
 
 def main():
     # ⚙️ Configuración fija aquí (sin CLI)
@@ -361,7 +422,6 @@ def main():
     duplexings  = [r["duplexing"] for r in rows if r.get("duplexing")]
     cap_dates   = [r["cap_datetime"] for r in rows if r.get("cap_datetime")]
 
-
     # Resúmenes por consola
     print("\n=== RESUMEN ===")
     print("Labels:", Counter(labels))
@@ -369,7 +429,7 @@ def main():
     if sample_rates: print("Sample Rate min/max:", min(sample_rates), max(sample_rates))
     if sample_counts: print("Sample Count min/max:", min(sample_counts), max(sample_counts))
 
-    # Gráficos
+    # Gráficos básicos
     plot_bar(Counter(labels), "Conteo por label", os.path.join(out_dir,"count_by_label.png"), rotate=45)
     plot_bar(Counter(datatypes), "Conteo por datatype", os.path.join(out_dir,"count_by_datatype.png"), rotate=45)
     plot_hist(sample_rates, "Histograma sample_rate", os.path.join(out_dir,"hist_sample_rate.png"))
@@ -382,22 +442,24 @@ def main():
         gridsize=60, log_c=True,
         xlabel="global.core:sample_rate (Hz)", ylabel="annotation.core:sample_count (#)"
     )
-    # Frecuencia de captura (Hz)
-    #plot_hist(cap_freqs, "Histograma capture.core:frequency (Hz)", os.path.join(out_dir, "hist_capture_frequency.png"), bins=60)
 
     # Ancho de banda de anotación (Hz)
     plot_hist(ann_bws, "Histograma annotation bandwidth (freq_hi - freq_lo)", os.path.join(out_dir, "hist_annotation_bw.png"), bins=60)
 
-    # Categóricos: mod_class / standard / type / duplexing
-    #plot_bar(Counter(mod_classes), "signal:detail.mod_class", os.path.join(out_dir, "bar_mod_class.png"), rotate=45)
-    #plot_bar(Counter(standards),   "signal:detail.standard",  os.path.join(out_dir, "bar_standard.png"), rotate=45)
-    #plot_bar(Counter(sig_types),   "signal:detail.type",      os.path.join(out_dir, "bar_sig_type.png"), rotate=45)
-    #plot_bar(Counter(duplexings),  "signal:detail.duplexing", os.path.join(out_dir, "bar_duplexing.png"), rotate=45)
+    # ============================
+    # [NEW] Timeline apilado por día, separando jamming con/sin comentario "5G + jamming"
+    # ============================
+    plot_counts_by_day_jamming_split(
+        rows,
+        title="Capturas por día (solo jamming) — dividido por comentario '5G + jamming'",
+        path=os.path.join(out_dir, "counts_by_day_jamming_split.png")
+    )
 
-    # Timeline: nº de capturas por día
-    plot_counts_by_day(cap_dates, "Capturas por día (core:datetime)", os.path.join(out_dir, "counts_by_day.png"))
+    # [CHANGED] Opcional: si prefieres mantener también el timeline simple (solo jamming, sin split),
+    # descomenta esta línea:
+    # plot_counts_by_day(cap_dates, "Capturas por día (solo jamming)", os.path.join(out_dir, "counts_by_day.png"))
 
-    # 2D extra útil: sample_count vs capture_frequency (hexbin)
+    # 2D extra: sample_count vs capture_frequency (hexbin)
     plot_hexbin(
         cap_freqs, sample_counts,
         "sample_count vs capture.core:frequency (hexbin)",
@@ -407,7 +469,7 @@ def main():
     )
 
     # Cobertura global (cualquier origen)
-    tot_any, have_any = coverage_by_label(rows, list(labels_filter), source=None)
+    tot_any, have_any = coverage_by_label(rows, list({"Jamming","jamming"}), source=None)  # [CHANGED] asegura labels
     print_coverage(tot_any, have_any, "Cobertura de bandwidth (ANY source)")
 
     # Guardar a TXT
@@ -415,19 +477,12 @@ def main():
     with open(cov_path, "w", encoding="utf-8") as f:
         def dump_block(title, tot, have):
             f.write(f"{title}\n")
-            for lbl in list(labels_filter):
-                t, h = tot[lbl], have[lbl]
+            for lbl in list({"Jamming","jamming"}):
+                t, h = tot.get(lbl, 0), have.get(lbl, 0)
                 pct = (100.0 * h / t) if t > 0 else 0.0
                 f.write(f"{lbl:8s}: {h}/{t}  ({pct:.1f}%)\n")
             f.write("\n")
         dump_block("Cobertura de bandwidth (ANY source)", tot_any, have_any)
-
-    # Gráfico apilado presente/ausente (métrica principal)
-    plot_coverage_stacked(
-        tot_any, have_any,
-        "Cobertura de bandwidth por label",
-        os.path.join(out_dir, "bandwidth_coverage_by_label.png")
-    )
 
     # Cobertura por día a nivel de documento (sigmf-meta)
     tot_day, have_day = coverage_by_day_docs(rows)
@@ -442,14 +497,14 @@ def main():
             pct = (100.0 * h / t) if t > 0 else 0.0
             f.write(f"{d}: {h}/{t}  ({pct:.1f}%)\n")
 
-    # Gráfico apilado por día
+    # Gráfico apilado por día (documentos con/sin bandwidth)
     plot_coverage_by_day_stacked(
         tot_day, have_day,
         "Cobertura de bandwidth por día (documentos)",
         os.path.join(out_dir, "bandwidth_coverage_by_day.png")
     )
-    print(f"💾 Cobertura guardada en: {cov_path}")
 
+    print(f"💾 Cobertura guardada en: {cov_path}")
     print(f"✅ Resultados guardados en: {out_dir}")
 
 if __name__ == "__main__":

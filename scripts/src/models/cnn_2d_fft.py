@@ -175,7 +175,7 @@ class CNN_4l_stride_2d_fft_finetuning(Model):
             # CONV + GAP HEAD
             x = self.conv5(x)                   # (Batch, n_classes, IQ, W4)
             x = self.gap(x)                     # (Batch, n_classes, 1, 1)
-            x = torch.flatten(x, 1)             # (Batch, n_classes)
+            x = x.reshape(-1, 2)             # (Batch, n_classes)
 
         return x
 

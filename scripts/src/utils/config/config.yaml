@@ -12,9 +12,9 @@ model_params:
   dropout: 0.3
 
 #STFT and preprocessing fields:
-sample_rate: 34_560_000    # o 69_120_000 si usas SCS=30k
+sample_rate: 34_560_000    # o 69_120_000 para SCS=30k
 nfft: 1572864
-hop: 1572864               # sin solape (puedes probar hop = nfft//2 después)
+hop: 1572864               # sin solape en t (hop = nfft//2 para solape del 50% en la STFT)
 scs_hz: 15000              # o 30000
 fragment_size: 8192        # 1 PRB = 8192 bins
 step: 0.7                  # solape en frecuencia

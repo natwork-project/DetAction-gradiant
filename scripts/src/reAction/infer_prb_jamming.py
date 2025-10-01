@@ -14,6 +14,7 @@ import os
 import json
 import argparse
 from typing import Tuple, Optional, Literal
+from datetime import datetime
 
 import numpy as np
 import torch
@@ -28,6 +29,8 @@ def project_path(relative: str) -> str:
     """Devuelve ruta absoluta basada en PROJECT_ROOT o '.'."""
     return os.path.join(os.environ.get("PROJECT_ROOT", "."), relative)
 
+def ensure_dir(path: str) -> None:
+    os.makedirs(path, exist_ok=True)
 
 class PRBInferencer:
     """
@@ -328,6 +331,8 @@ def main():
     parser.add_argument("--aggregate", choices=["mean", "max", "kofn"], default="max", help="Estrategia de agregación temporal")
     parser.add_argument("--kofn-k", type=int, default=1, help="K para estrategia kofn")
     parser.add_argument("--device", default=None, help="cpu/cuda (por defecto usa config.device)")
+    parser.add_argument("--out-dir", default=None, help="Carpeta de salida para mask/probs/metadata")
+    parser.add_argument("--tag", default=None, help="Sufijo opcional para nombrar ficheros de salida")
     # Entrada IQ
     parser.add_argument("--iq-path", required=True, help="Archivo de IQ (binario crudo)")
     parser.add_argument("--datatype", required=True, help="cf32|cf64|int16")
@@ -356,10 +361,75 @@ def main():
     print("PRB\tJAM\tPROB")
     for prb, flg, p in rows_all:
         print(f"{prb}\t{flg}\t{p:.4f}")
+    
+    # Validaciones mínimas
+    assert mask.shape == probs.shape, "mask y probs deben tener la misma forma"
+    assert mask.ndim == 1, "mask/probs deben ser 1D (por PRB)"
 
-    # Si quieres volcar arrays completos:
-    # np.save("mask.npy", mask.astype(np.uint8))
-    # np.save("probs.npy", probs.astype(np.float32))
+    # Tipos para guardado
+    mask_uint8 = mask.astype(np.uint8, copy=False)     # 0/1 robusto cross-lang
+    probs_f32  = probs.astype(np.float32, copy=False)  # para schedulers "suaves" futuros
+    P = mask_uint8.shape[0]
+
+    # Resolver carpeta de salida
+    if args.out_dir is not None:
+        out_dir = project_path(args.out_dir)
+    else:
+        # Por defecto: usar results_path de la config si existe; si no, ./INFER_YYYYmmdd_HHMMSS
+        default_base = infer.config.get("results_path", ".")
+        default_base = project_path(default_base)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_dir = os.path.join(default_base, f"INFER_{ts}")
+    ensure_dir(out_dir)
+
+    # Construir nombres de archivo (con tag opcional)
+    tag = f"_{args.tag}" if args.tag else ""
+    mask_path = os.path.join(out_dir, f"mask{tag}.npy")
+    probs_path = os.path.join(out_dir, f"probs{tag}.npy")
+    meta_path = os.path.join(out_dir,  f"metadata{tag}.json")
+    csv_path  = os.path.join(out_dir,  f"results_prb{tag}.csv")  # opcional, humano
+
+    # Guardar arrays binarios (recomendado para el scheduler)
+    np.save(mask_path, mask_uint8)
+    np.save(probs_path, probs_f32)
+
+    # Guardar metadatos mínimos para el scheduler/validación
+    metadata = {
+        "version": "1.0",
+        "num_prbs": int(P),
+        "aggregate": infer.aggregate,
+        "kofn_k": int(infer.kofn_k),
+        "threshold": float(infer.threshold),
+        "arrays": {
+            "mask_path": mask_path,
+            "probs_path": probs_path,
+        },
+        # Información técnica útil (no obligatoria para el scheduler simple)
+        "grid": {
+            "fs": float(infer.fs),
+            "nfft": int(infer.nfft),
+            "scs_hz": float(infer.scs_hz),
+            "fragment_size": int(infer.fragN),
+            "prb_indexing": "low_to_high"  # convención (PRB 0 = extremo frecuencia baja)
+        },
+    }
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(metadata, f, ensure_ascii=False, indent=2)
+
+    # (Opcional) CSV legible por humanos con cabecera fija
+    try:
+        with open(csv_path, "w", encoding="utf-8") as f:
+            f.write("prb,jam,prob\n")
+            for i in range(P):
+                f.write(f"{i},{int(mask_uint8[i])},{probs_f32[i]:.6f}\n")
+        print(f"\nArchivos guardados en: {out_dir}")
+        print(f"- mask: {mask_path}")
+        print(f"- probs: {probs_path}")
+        print(f"- metadata: {meta_path}")
+        print(f"- csv (humano): {csv_path}")
+    except Exception as e:
+        print(f"[WARN] No se pudo escribir CSV legible: {e}")
+
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ docker run --rm -it --gpus all --name jpose_natwork \
            export PYTHONPATH=/app && \
            poetry run python /app/NATWORK/scripts/src/reAction/infer_prb_jamming.py \
              --config NATWORK/scripts/src/utils/config/config.yaml \
-             --ckpt /app/NATWORK/scripts/results/best_model.pth \
+             --ckpt /app/NATWORK/scripts/results/AUC_099_accuracy_097_step_07.pth \
              --stats-json /app/NATWORK/scripts/results/mean_var_step_0.7.json \
              --iq-path /data/db/661907d48f868bf75ba80a41.sigmf-data \
              --datatype int16 \

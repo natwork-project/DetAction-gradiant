@@ -254,7 +254,7 @@ def fft_and_fragment(signal: np.ndarray,
              for i in range(0, num_samples - fragment_size + 1, stride)]
 
     if debug:
-        # Un pequeño checksum para ver que no son todo ceros
+        # para ver que no son todo ceros
         if frags:
             max0 = float(np.max(np.abs(frags[0])))
             max_last = float(np.max(np.abs(frags[-1])))
@@ -312,11 +312,10 @@ def collect_candidates(collection, class_labels, exclude_days=None, filter_combi
 
         sr = _parse_float_safe(g.get("core:sample_rate"))
         dt = g.get("core:datatype")
-        if sr is None:  # sin SR no podemos normalizar BW → usa todo (pero se puede forzar mitad para jamming más abajo)
+        if sr is None:  # sin SR no podemos normalizar BW entonces se usa todo (pero se puede forzar mitad para jamming más abajo)
             sr = 1.0
 
         for label in class_labels:
-            # ¿existe esa etiqueta en el doc?
             cand_anns = [a for a in anns
                          if isinstance(a, dict)
                          and str(a.get("core:label","")).strip().lower() == label.strip().lower()]
@@ -346,10 +345,10 @@ def collect_candidates(collection, class_labels, exclude_days=None, filter_combi
             # Para jamming únicamente:
             # - Si no hay bw_hz o si el ratio indica banda ≈ SR (r >= 0.95),
             #   entonces para Jamming asumimos 0.5 (mitad centrada).
-            # - Para otras clases (ej. 5G) mantenemos el comportamiento anterior: 1.0.
+            # - Para 5G mantenemos el comportamiento anterior: 1.0.
             if bw_hz is None:
                 if label.strip().lower() == "jamming":
-                    bw_ratio = 0.5   # CHANGED: asume mitad de la banda para jamming sin BW
+                    bw_ratio = 0.5   # asume mitad de la banda para jamming sin BW indicado
                 else:
                     bw_ratio = 1.0
             else:
@@ -357,7 +356,7 @@ def collect_candidates(collection, class_labels, exclude_days=None, filter_combi
                 # Si el BW cubre casi toda la SR o está mal (r <= 0), tratamos como "no fiable".
                 if r >= 0.95 or r <= 0:
                     if label.strip().lower() == "jamming":
-                        bw_ratio = 0.5   # CHANGED: si jamming y metadata dice "todo", forzamos mitad
+                        bw_ratio = 0.5   # si jamming y metadata dice "todo" forzamos mitad
                     else:
                         bw_ratio = 1.0
                 else:
@@ -393,7 +392,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     
     #DEBUG:
     #random.seed(42)
-    #Check de sizes
+    #Check sizes
     df = fs / nfft
     bw_prb = 12.0 * scs
     bins_per_prb = bw_prb / df
@@ -551,7 +550,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                             else:
                                 fragment_count_val[label] += 1
                             
-                            # --- SOLO para debug/plots: reconstrucción rápida en tiempo de este PRB ---
+                            # para debug/plots: reconstrucción rápida en tiempo de este PRB
                             if config.get("generate_spectrograms", False) and plotted < 3:
                                 fft_complex = (frag[0].astype(np.float32) + 1j * frag[1].astype(np.float32))
                                 # Reconstrucción "parcial" en tiempo: IFFT de ese bloque (ojo: no es la ventana completa)
