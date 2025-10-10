@@ -20,6 +20,9 @@ from matplotlib.lines import Line2D
 
 from NATWORK.scripts.src.Action.action_scheduler import SimpleScheduler
 from NATWORK.scripts.src.utils.config import load_config
+from NATWORK.scripts.src.Action.topology import generate_ue_positions, get_gnb_xy
+from NATWORK.scripts.src.Action.channel_models import ChannelConfig, make_channel_config_from_dict, compute_snr_matrix
+
 
 # ============================================================
 # ===============   HIPERPARÁMETROS VISIBLES   ===============
@@ -50,6 +53,10 @@ DEMAND_FIXED_MBPS  = 10.0
 
 # --- Demanda total (si MODE == "total_fixed") ---
 TOTAL_DEMAND_MBPS  = 100.0  # total a repartir entre UEs
+
+# --- Topología básica ---
+AREA_SIZE_M        = 100.0
+GNB_XY             = None     # None => centro del cuadrado (L/2, L/2)
 
 # --- Modelo de canal (SNR por UE/PRB, en dB) ---
 SNR_USER_MIN_DB    = 5.0
@@ -274,6 +281,13 @@ def experiment_and_plots(
     figs_dir  = os.path.join(images_base,  f"SIM_MC_{MODE}_{JAM_MODE}_{ts}")
     ensure_dir(out_dir); ensure_dir(figs_dir)
 
+    # Config del canal desde YAML (sección "channel") + asegurar prb_bandwidth_hz consistente
+    channel_cfg = make_channel_config_from_dict(cfg_yaml.get("channel", {}))
+    # Fuerza que el ancho por PRB case con el simulador actual
+    channel_cfg = ChannelConfig(
+        **{**channel_cfg.__dict__, "prb_bandwidth_hz": B_PRB_HZ}
+    )
+
     rows = []
     agg = {}
     jf_max = float(np.max(jam_fracs))
@@ -294,13 +308,21 @@ def experiment_and_plots(
         for jf in jam_fracs:
             gm_list = []
             for t in range(trials_per_point):
-                # --- Canal ---
-                base_snr_ues = rng.uniform(SNR_USER_MIN_DB, SNR_USER_MAX_DB, size=num_users)
-                snr_prbs_2d = np.vstack([
-                    base_snr_ues[u] + rng.normal(0, SNR_PRB_JITTER_STD, size=num_prbs)
-                    for u in range(num_users)
-                ])
-                snr_prbs_2d = np.clip(snr_prbs_2d, SNR_CLIP_DB[0], SNR_CLIP_DB[1])
+                # --- Topología por ensayo ---
+                # Semilla distinta por ensayo para reproducibilidad y diversidad espacial
+                seed_topo = int(rng.integers(0, 2**31 - 1))
+                ues_xy = generate_ue_positions(num_users=num_users, area_size_m=AREA_SIZE_M, seed=seed_topo)
+                gnb_xy = get_gnb_xy(area_size_m=AREA_SIZE_M, gnb_xy=GNB_XY)
+
+                # --- Canal físico -> SNR por UE y PRB ---
+                # Pasamos "rng" de la simulación para que shadowing/jitter cambien por ensayo de forma controlada
+                snr_prbs_2d = compute_snr_matrix(
+                    ues_xy=ues_xy,
+                    gnb_xy=gnb_xy,
+                    num_prbs=num_prbs,
+                    cfg=channel_cfg,
+                    rng=rng,
+                )
 
                 # --- Demanda según MODE ---
                 if MODE == "per_ue_fixed":

@@ -27,6 +27,20 @@ norm_fragments: true
 
 is_complex: true
 
+#Channel config for action phase
+channel:
+  carrier_fc_hz: 3.5e9
+  prb_bandwidth_hz: 180e3          # con 50 PRBs, 50*180e3 = 9e6
+  noise_figure_db: 9.0
+  tx_power_dbm: 0          # total banda, 1 W = 30dbm
+  pathloss_model: "friis"   # "friis" | "umi_los"
+  shadowing_std_db: 8.0
+  shadowing_corr_len_m: 20.0
+  per_prb_jitter_std_db: 1.5
+  snr_clip_db: [-10.0, 40.0]
+  rng_seed: 42
+
+
 # Rutas parametrizadas
 data_path: "NATWORK/data"
 results_path: "NATWORK/scripts/results"
