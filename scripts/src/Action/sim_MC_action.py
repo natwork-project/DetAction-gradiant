@@ -282,7 +282,7 @@ def experiment_and_plots(
     ensure_dir(out_dir); ensure_dir(figs_dir)
 
     # Config del canal desde YAML (sección "channel") + asegurar prb_bandwidth_hz consistente
-    channel_cfg = make_channel_config_from_dict(cfg_yaml.get("channel", {}))
+    channel_cfg = make_channel_config_from_dict(cfg.get("channel", {}))
     # Fuerza que el ancho por PRB case con el simulador actual
     channel_cfg = ChannelConfig(
         **{**channel_cfg.__dict__, "prb_bandwidth_hz": B_PRB_HZ}
@@ -311,7 +311,7 @@ def experiment_and_plots(
                 # --- Topología por ensayo ---
                 # Semilla distinta por ensayo para reproducibilidad y diversidad espacial
                 seed_topo = int(rng.integers(0, 2**31 - 1))
-                ues_xy = generate_ue_positions(num_users=num_users, area_size_m=AREA_SIZE_M, seed=seed_topo)
+                ues_xy = generate_ue_positions(num_ues=num_users, area_size_m=AREA_SIZE_M, seed=seed_topo)
                 gnb_xy = get_gnb_xy(area_size_m=AREA_SIZE_M, gnb_xy=GNB_XY)
 
                 # --- Canal físico -> SNR por UE y PRB ---

@@ -34,7 +34,7 @@ import numpy as np
 # ==========================
 
 PathlossName = Literal["friis", "umi_los"]
-
+FadingKind = Literal["none", "rician_flat", "tdl"]
 
 @dataclass(frozen=True)
 class ChannelConfig:
@@ -70,6 +70,12 @@ class ChannelConfig:
     # Selectividad en frecuencia simple: jitter por PRB (dB RMS)
     per_prb_jitter_std_db: float = 1.5
 
+    # ---- Small-scale fading ----
+    fading_kind: FadingKind = "none"  # "none" | "rician_flat" | "tdl"
+    K_dB: float = 6.0                 # K=0 -> Rayleigh, >0 -> Rician
+    num_taps: int = 6                 # solo usado en "tdl"
+    tau_rms_ns: float = 300.0         # solo usado en "tdl" (RMS delay spread)
+
     # Recorte final de SNR (dB)
     snr_clip_db: Tuple[float, float] = (-10.0, 40.0)
 
@@ -98,6 +104,10 @@ def make_channel_config_from_dict(d: dict) -> ChannelConfig:
         shadowing_std_db=float(d.get("shadowing_std_db", 6.0)),
         shadowing_corr_len_m=float(d.get("shadowing_corr_len_m", 30.0)),
         per_prb_jitter_std_db=float(d.get("per_prb_jitter_std_db", 1.5)),
+        fading_kind=d.get("fading_kind", "none"),
+        K_dB=float(d.get("K_dB", 6.0)),
+        num_taps=int(d.get("num_taps", 6)),
+        tau_rms_ns=float(d.get("tau_rms_ns", 300.0)),
         snr_clip_db=clip_tuple,
         rng_seed=d.get("rng_seed", 42),
     )
@@ -266,6 +276,25 @@ def per_prb_jitter_db(num_users: int, num_prbs: int, std_db: float,
     rng = _get_rng(rng, seed=None)
     return rng.normal(0.0, std_db, size=(num_users, num_prbs))
 
+# ===========================================
+# =====  Efecto Rician plano (dB)   ====
+# ===========================================
+
+def _rician_flat_gains_db(num_users: int, K_dB: float, rng: np.random.Generator) -> np.ndarray:
+    """
+    Devuelve un vector (N,) con 20*log10|h| para un canal Rician plano por UE.
+    No hay selectividad en frecuencia: mismo valor para todos los PRBs del UE.
+    """
+    K_lin = 10.0**(K_dB/10.0)
+    # Descomposición clásica: h = sqrt(K/(K+1)) * e^{j phi0} + sqrt(1/(K+1)) * g, g ~ CN(0,1)
+    phi0 = rng.uniform(0.0, 2.0*np.pi, size=(num_users,))
+    h_los = np.sqrt(K_lin/(K_lin+1.0)) * np.exp(1j*phi0)
+    g = (rng.normal(0.0, 1.0, size=(num_users,)) + 1j*rng.normal(0.0, 1.0, size=(num_users,))) / np.sqrt(2.0)
+    h_nlos = np.sqrt(1.0/(K_lin+1.0)) * g
+    h = h_los + h_nlos
+    gains_db = 20.0*np.log10(np.abs(h) + 1e-12)  # (N,)
+    return gains_db  # NO centramos: cambia la SNR efectiva por UE (físico)
+
 
 # ===========================================
 # =====  Cálculo principal de SNR (dB)   ====
@@ -328,9 +357,14 @@ def compute_snr_matrix(
     N = ues_xy.shape[0]
     base = np.repeat(snr_ue_db[:, None], repeats=num_prbs, axis=1)  # (N,P)
 
-    # 7) Jitter por PRB
-    jitter = per_prb_jitter_db(N, num_prbs, cfg.per_prb_jitter_std_db, rng_local)
-    snr_db = base + jitter
+    # 7.1) Small-scale fading
+    if cfg.fading_kind == "rician_flat":
+        gains_db = _rician_flat_gains_db(N, cfg.K_dB, rng_local)  # (N,)
+        snr_db = base + gains_db[:, None]                         # mismo factor en todos los PRBs
+    else:
+        # 7.2) Jitter por PRB
+        jitter = per_prb_jitter_db(N, num_prbs, cfg.per_prb_jitter_std_db, rng_local)
+        snr_db = base + jitter
 
     # 8) Clip
     lo, hi = cfg.snr_clip_db
