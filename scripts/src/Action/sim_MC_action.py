@@ -36,7 +36,7 @@ JAM_MODE = "blocks"   # options: "random" | "blocks"
 JAM_BLOCK_SIZE = 4    # tamaño en PRBs de cada bloque (solo para JAM_MODE == "blocks")
 
 # --- Sistema / escenario ---
-NUM_PRBS_DEFAULT   = 50
+NUM_PRBS_DEFAULT   = 150
 USERS_LIST_DEFAULT = (5, 10, 20)
 JAM_FRACS_DEFAULT  = np.linspace(0.0, 0.7, 8)  # orden ascendente
 TRIALS_PER_POINT   = 200
@@ -65,7 +65,7 @@ SNR_PRB_JITTER_STD = 1.5
 SNR_CLIP_DB        = (-10.0, 40.0)
 
 # --- Cómo agregar SNR de los UEs para el plot SNR+mask ---
-SNR_AGG_KIND       = "mean"  # "mean" | "max"
+SNR_AGG_KIND       = "max"  # "mean" | "max"
 
 # --- Físico PRB ---
 B_PRB_HZ           = 180e3  # 12 * 15 kHz
@@ -256,6 +256,39 @@ def save_snr_with_mask_plot(snr_prbs_2d, mask, label, outpath, agg_kind="mean"):
 
     # === 7. Guardar y cerrar ===
     plt.tight_layout()
+    plt.savefig(outpath, dpi=150)
+    plt.close()
+
+def save_snr_per_ue_plot(snr_prbs_2d, ue_index, label, outpath):
+    """
+    Dibuja la SNR por PRB para un UE concreto (sin overlay de jamming).
+
+    Args:
+        snr_prbs_2d: np.ndarray con shape (num_users, num_prbs)
+        ue_index: int, índice del UE a visualizar
+        label: str, texto que aparecerá en el título
+        outpath: str, ruta completa del archivo PNG a guardar
+    """
+    num_users, num_prbs = snr_prbs_2d.shape
+    if ue_index < 0 or ue_index >= num_users:
+        raise ValueError(f"Índice de UE fuera de rango: {ue_index} (num_users={num_users})")
+
+    # === 1. Extraer SNR del UE ===
+    snr_ue = snr_prbs_2d[ue_index, :]  # (P,)
+
+    # === 2. Crear figura ===
+    plt.figure(figsize=(12, 3))
+    plt.plot(np.arange(num_prbs), snr_ue, color="#1f77b4", linewidth=1.8)
+    plt.fill_between(np.arange(num_prbs), snr_ue, alpha=0.15, color="#1f77b4")
+
+    # === 3. Etiquetas y estilo ===
+    plt.xlabel("Índice de PRB")
+    plt.ylabel("SNR (dB)")
+    plt.title(f"SNR por PRB — UE {ue_index} ({label})")
+    plt.grid(True, linestyle="--", alpha=0.4)
+    plt.tight_layout()
+
+    # === 4. Guardar figura ===
     plt.savefig(outpath, dpi=150)
     plt.close()
 
@@ -505,6 +538,12 @@ def experiment_and_plots(
                                 f"jam={int(jf_max*100)}% ({JAM_MODE})",
                                 path_max_snr, agg_kind=SNR_AGG_KIND)
         print("SNR+mask máximo guardado en:", path_max_snr)
+
+    # === Plot adicional: SNR por PRB de un UE concreto (para validar TDL) ===
+    ue_idx = 0  # o el que quieras visualizar
+    path_mid_snr_ue = os.path.join(figs_dir, f"snr_per_ue{ue_idx}.png")
+    save_snr_per_ue_plot(snr_prbs_2d = snr_example_mid, ue_index = ue_idx, label = "", outpath = path_mid_snr_ue)
+    print(f"SNR por PRB del UE {ue_idx} guardado en:", path_mid_snr_ue)
 
     # Rutas
     print("\nImágenes guardadas en:", figs_dir)

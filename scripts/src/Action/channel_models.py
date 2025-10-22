@@ -71,6 +71,10 @@ class ChannelConfig:
     per_prb_jitter_std_db: float = 1.5
 
     # ---- Small-scale fading ----
+    #- "rician_flat": 20*log10|h| por UE (plano en frecuencia)
+    #- "tdl": 20*log10|H(f_p)| con E_f[|H|^2]=1 y media dB=0 por UE (selectivo)
+    #- "none": jitter i.i.d. por PRB (atajo no físico)
+
     fading_kind: FadingKind = "none"  # "none" | "rician_flat" | "tdl"
     K_dB: float = 6.0                 # K=0 -> Rayleigh, >0 -> Rician
     num_taps: int = 6                 # solo usado en "tdl"
@@ -295,6 +299,70 @@ def _rician_flat_gains_db(num_users: int, K_dB: float, rng: np.random.Generator)
     gains_db = 20.0*np.log10(np.abs(h) + 1e-12)  # (N,)
     return gains_db  # NO centramos: cambia la SNR efectiva por UE (físico)
 
+# ===========================================
+# =====  Efecto TDL (dB)   ====
+# ===========================================
+def _tdl_cfr_gains_db(
+    num_users: int,
+    num_prbs: int,
+    prb_bw_hz: float,
+    tau_rms_ns: float,
+    K_dB: float,
+    num_taps: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """
+    Genera 20*log10|H_u(f_p)| para un canal TDL por UE, con:
+      - PDP exponencial (delay spread ~ tau_rms_ns)
+      - Rician si K_dB>0 (LOS en el tap más temprano), Rayleigh si K_dB=0
+      - Normalización por UE para que E_f[|H|^2]=1 (no cambia la SNR media)
+      - Centrado en dB por UE (media en frecuencia ≈ 0 dB)
+
+    Devuelve: (N, P) en dB.
+    """
+    N, P = num_users, num_prbs
+    # Frecuencias en el centro de cada PRB, centradas en 0 (banda base)
+    f_axis = (np.arange(P) - (P - 1) / 2.0) * float(prb_bw_hz)  # Hz
+
+    # Delays ~ Exponencial con media = tau_rms
+    tau_rms_s = float(tau_rms_ns) * 1e-9
+    # (N, K) retardos ordenados por UE
+    delays = np.sort(rng.exponential(scale=max(tau_rms_s, 1e-12), size=(N, num_taps)), axis=1)
+
+    # Potencias por tap según PDP exponencial y normalización a suma 1 por UE
+    p_raw = np.exp(-delays / max(tau_rms_s, 1e-12))           # (N, K)
+    p = p_raw / (np.sum(p_raw, axis=1, keepdims=True) + 1e-12)
+
+    # Complejos gaussianos NLOS por tap con var = p_k
+    g_real = rng.normal(0.0, 1.0, size=(N, num_taps))
+    g_imag = rng.normal(0.0, 1.0, size=(N, num_taps))
+    g = (g_real + 1j * g_imag) / np.sqrt(2.0)
+    h_nlos = g * np.sqrt(p)  # (N, K)
+
+    # Rician: añade LOS al tap más temprano. Rayleigh si K=0.
+    K_lin = 10.0 ** (float(K_dB) / 10.0)
+    if K_lin > 0.0:
+        # repartir potencia: K/(K+1) LOS, 1/(K+1) NLOS
+        h_nlos = h_nlos * np.sqrt(1.0 / (K_lin + 1.0))
+        phi0 = rng.uniform(0.0, 2.0 * np.pi, size=(N,))
+        h_los = np.sqrt(K_lin / (K_lin + 1.0)) * np.exp(1j * phi0)  # (N,)
+        h_taps = h_nlos.copy()
+        h_taps[:, 0] += h_los
+    else:
+        h_taps = h_nlos
+
+    # CFR: H(f) = sum_k h_k e^{-j2π f τ_k}
+    phase = np.exp(-1j * 2.0 * np.pi * delays[:, :, None] * f_axis[None, None, :])  # (N, K, P)
+    H = np.sum(h_taps[:, :, None] * phase, axis=1)  # (N, P)
+
+    # Normaliza potencia media por UE: E_f[|H|^2] = 1  (conserva SNR media)
+    power_mean = np.mean(np.abs(H) ** 2, axis=1, keepdims=True) + 1e-12
+    H = H / np.sqrt(power_mean)
+
+    # A dB y centrado por UE (media en frecuencia ~ 0 dB)
+    gains_db = 20.0 * np.log10(np.abs(H) + 1e-12)  # (N, P)
+    gains_db -= np.mean(gains_db, axis=1, keepdims=True)
+    return gains_db
 
 # ===========================================
 # =====  Cálculo principal de SNR (dB)   ====
@@ -359,10 +427,25 @@ def compute_snr_matrix(
 
     # 7.1) Small-scale fading
     if cfg.fading_kind == "rician_flat":
-        gains_db = _rician_flat_gains_db(N, cfg.K_dB, rng_local)  # (N,)
-        snr_db = base + gains_db[:, None]                         # mismo factor en todos los PRBs
-    else:
-        # 7.2) Jitter por PRB
+        # Fading plano (sin selectividad en frecuencia)
+        gains_db = _rician_flat_gains_db(N, cfg.K_dB, rng_local)        # (N,)
+        snr_db = base + gains_db[:, None]
+
+    elif cfg.fading_kind == "tdl":
+        # Fading selectivo en frecuencia (TDL) con centrado por UE
+        gains_db_mat = _tdl_cfr_gains_db(
+            num_users=N,
+            num_prbs=num_prbs,
+            prb_bw_hz=cfg.prb_bandwidth_hz,
+            tau_rms_ns=cfg.tau_rms_ns,
+            K_dB=cfg.K_dB,
+            num_taps=cfg.num_taps,
+            rng=rng_local,
+        )  # (N, P)
+        snr_db = base + gains_db_mat
+
+    else:  # "none"
+        # Comportamiento legacy: jitter i.i.d. por PRB (no físico)
         jitter = per_prb_jitter_db(N, num_prbs, cfg.per_prb_jitter_std_db, rng_local)
         snr_db = base + jitter
 

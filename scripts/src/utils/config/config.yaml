@@ -30,15 +30,16 @@ is_complex: true
 #Channel config for action phase
 channel:
   carrier_fc_hz: 3.5e9
-  prb_bandwidth_hz: 180e3          # con 50 PRBs, 50*180e3 = 9e6
+  prb_bandwidth_hz: 180e3           # con 50 PRBs, 50*180e3 = 9e6
   noise_figure_db: 9.0
-  tx_power_dbm: 0          # total banda, 1 W = 30dbm, 1mW = 0dbm
-  pathloss_model: "friis"   # "friis" | "umi_los"
+  tx_power_dbm: 0                   # total banda, 1 W = 30dbm, 1mW = 0dbm
+  pathloss_model: "friis"           # "friis" | "umi_los"
   shadowing_std_db: 8.0
   shadowing_corr_len_m: 20.0
-  fading_kind: "none"       # "none" | "rician_flat" | "tdl"
-  K_dB: 6.0
-  per_prb_jitter_std_db: 1.5
+  fading_kind: "tdl"               # "none" | "rician_flat" | "tdl"
+  K_dB: 6.0                         # relación entre componente LOS y NLOS; 0 => Rayleigh selectivo; >0 => Rician selectivo
+  tau_rms_ns: 1000.0                 # ↑ => más selectividad (B_c ≈ 1/(5*tau_rms)), 300ns => Bc ≈ 0.7MHz => 4 PRBs de 180kHz
+  per_prb_jitter_std_db: 1.5        # no se usa en "tdl" ni "rician_flat", solo para versión más básica
   snr_clip_db: [-10.0, 40.0]
   rng_seed: 42
 
