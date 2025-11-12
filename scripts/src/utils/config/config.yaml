@@ -38,7 +38,7 @@ channel:
   shadowing_corr_len_m: 20.0
   fading_kind: "tdl"               # "none" | "rician_flat" | "tdl"
   K_dB: 6.0                         # relación entre componente LOS y NLOS; 0 => Rayleigh selectivo; >0 => Rician selectivo
-  tau_rms_ns: 1000.0                 # ↑ => más selectividad (B_c ≈ 1/(5*tau_rms)), 300ns => Bc ≈ 0.7MHz => 4 PRBs de 180kHz
+  tau_rms_ns: 300.0                 # ↑ => más selectividad (B_c ≈ 1/(5*tau_rms)), 300ns => Bc ≈ 0.7MHz => 4 PRBs de 180kHz
   per_prb_jitter_std_db: 1.5        # no se usa en "tdl" ni "rician_flat", solo para versión más básica
   snr_clip_db: [-10.0, 40.0]
   rng_seed: 42

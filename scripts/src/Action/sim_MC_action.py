@@ -18,7 +18,7 @@ from matplotlib.colors import ListedColormap
 from matplotlib.patches import Rectangle
 from matplotlib.lines import Line2D
 
-from NATWORK.scripts.src.Action.action_scheduler import SimpleScheduler
+from NATWORK.scripts.src.Action.action_scheduler import SimpleScheduler, MaxThroughputScheduler, PFScheduler
 from NATWORK.scripts.src.utils.config import load_config
 from NATWORK.scripts.src.Action.topology import generate_ue_positions, get_gnb_xy
 from NATWORK.scripts.src.Action.channel_models import ChannelConfig, make_channel_config_from_dict, compute_snr_matrix
@@ -29,7 +29,11 @@ from NATWORK.scripts.src.Action.channel_models import ChannelConfig, make_channe
 # ============================================================
 
 # --- Selector de experimento (demanda) ---
-MODE = "per_ue_fixed"   # options: "rho" | "per_ue_fixed" | "total_fixed"
+MODE = "rho"   # options: "rho" | "per_ue_fixed" | "total_fixed"
+
+# --- Selector de scheduler ---
+SCHEDULER = "RR"          # opciones: "RR" | "MAX" | "PF"
+PF_BETA   = 0.03          # solo aplica si SCHEDULER == "PF"
 
 # --- Selector de jamming ---
 JAM_MODE = "blocks"   # options: "random" | "blocks"
@@ -71,7 +75,7 @@ SNR_AGG_KIND       = "max"  # "mean" | "max"
 B_PRB_HZ           = 180e3  # 12 * 15 kHz
 
 # --- Config de proyecto (rutas) ---
-CONFIG_PATH        = "NATWORK/scripts/src/utils/config/config.yaml"
+CONFIG_PATH        = "NATWORK/scripts/src/utils/config/config_action.yaml"
 
 # ============================================================
 # ==================   UTILIDADES / RUTAS   ==================
@@ -93,15 +97,29 @@ def prb_capacity_mbps_from_snr_db(snr_db):
     return C_bits_per_s / 1e6  # Mbps
 
 # ============================================================
+# ============   Escoge el tipo de scheduler  =========
+# ============================================================
+def make_scheduler(name, num_users, user_rates, num_prbs, snr_prbs, pf_beta=0.03):
+    name = name.upper()
+    if name == "RR":
+        return SimpleScheduler(num_users, user_rates, num_prbs, snr_prbs)
+    elif name == "MAX":
+        return MaxThroughputScheduler(num_users, user_rates, num_prbs, snr_prbs)
+    elif name == "PF":
+        return PFScheduler(num_users, user_rates, num_prbs, snr_prbs, beta=pf_beta)
+    else:
+        raise ValueError(f"Scheduler no soportado: {name}")
+
+# ============================================================
 # ===============   CORE: UN ENSAYO CON SCHED   ==============
 # ============================================================
 
-def run_one_trial(num_prbs, num_users, user_rates, snr_prbs_2d, jam_mask):
+def run_one_trial(num_prbs, num_users, user_rates, snr_prbs_2d, jam_mask, sched_name=SCHEDULER, pf_beta=PF_BETA):
     """
     Ejecuta un ensayo: scheduler asigna PRBs (descartando jammed).
     """
     assert snr_prbs_2d.shape == (num_users, num_prbs)
-    sched = SimpleScheduler(num_users, user_rates, num_prbs, snr_prbs_2d)
+    sched = make_scheduler(sched_name, num_users, user_rates, num_prbs, snr_prbs_2d, pf_beta)
     sched.update_params(jam_mask, num_users, user_rates, snr_prbs_2d)
     assignments = sched.schedule()
 
@@ -124,6 +142,8 @@ def run_one_trial(num_prbs, num_users, user_rates, snr_prbs_2d, jam_mask):
         "maintained_user": maintained_user,
         "achieved_mbps": achieved,
         "demanded_mbps": demanded,
+        "scheduler": sched_name,      # <-- útil para CSV
+        "pf_beta": float(pf_beta) if sched_name.upper()=="PF" else None
     }
 
 # ============================================================
@@ -310,8 +330,9 @@ def experiment_and_plots(
     results_base = project_path(cfg.get("results_path", "NATWORK/scripts/results"))
     images_base  = project_path(cfg.get("images_path",  "NATWORK/Images"))
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    out_dir   = os.path.join(results_base, f"SIM_MC_{MODE}_{JAM_MODE}_{ts}")
-    figs_dir  = os.path.join(images_base,  f"SIM_MC_{MODE}_{JAM_MODE}_{ts}")
+    tag = f"SIM_MC_{MODE}_{JAM_MODE}_{SCHEDULER}_{ts}"
+    out_dir  = os.path.join(results_base, tag)
+    figs_dir = os.path.join(images_base,  tag)
     ensure_dir(out_dir); ensure_dir(figs_dir)
 
     # Config del canal desde YAML (sección "channel") + asegurar prb_bandwidth_hz consistente
@@ -398,12 +419,15 @@ def experiment_and_plots(
                     snr_example_max = snr_prbs_2d.copy()
 
                 # --- Ensayo ---
-                out = run_one_trial(num_prbs, num_users, user_rates, snr_prbs_2d, jam_mask)
+                out = run_one_trial(num_prbs, num_users, user_rates, snr_prbs_2d, jam_mask,
+                    sched_name=SCHEDULER, pf_beta=PF_BETA)
                 gm_list.append(out["global_maintained"])
 
                 rows.append({
                     "mode": MODE,
                     "jam_mode": JAM_MODE,
+                    "scheduler": SCHEDULER,                 # <-- nuevo
+                    "pf_beta": PF_BETA if SCHEDULER=="PF" else "",  # <-- por comodidad
                     "num_users": num_users,
                     "jam_frac": jf,
                     "trial": t,
