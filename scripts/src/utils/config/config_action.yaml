@@ -29,13 +29,13 @@ experiment:
 
   jam:
     mode: "blocks"                  # "random" | "blocks"
-    fracs: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+    fracs: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
     block_size: 4
 
   demand:
     mode: "backlogged"              # "backlogged" | "random_uniform" | "fixed"
-    rho: 0.80                                          # NUEVO -> fracción de la capacidad SIN jamming
-    split: "equal"                                     # NUEVO -> "equal" o "random_dirichlet"
+    rho: 1.0                                          #fracción de la capacidad SIN jamming
+    split: "random_dirichlet"                         #"equal" o "random_dirichlet"
     min_mbps: 1.0                   # si mode = random_uniform
     max_mbps: 10.0
     fixed_mbps: 10.0                # si mode = fixed

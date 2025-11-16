@@ -122,8 +122,8 @@ def simulate_schedulers_vs_jam(config_path: str):
     dem_min   = float(dem.get("min_mbps", 1.0))
     dem_max   = float(dem.get("max_mbps", 10.0))
     dem_fixed = float(dem.get("fixed_mbps", 10.0))
-    dem_rho   = float(dem.get("rho", 0.80))    # NUEVO (solo backlogged)
-    dem_split = dem.get("split", "equal")      # NUEVO
+    dem_rho   = float(dem.get("rho", 0.80))    # (solo backlogged)
+    dem_split = dem.get("split", "equal")      
 
     sched_list = [s.upper() for s in exp.get("schedulers", ["RR", "MAX", "PF"])]
     pf_cfg = exp.get("pf", {})
@@ -132,10 +132,13 @@ def simulate_schedulers_vs_jam(config_path: str):
     rng_master = np.random.default_rng(seed)
 
     # Resultados: por scheduler, vector de medias y std para cada jam_frac
-    stats = {name: {"mean": [], "std": []} for name in sched_list}
+    stats = {name: {"mean": [], "std": []} for name in sched_list}          # % demanda
+    tput_stats = {name: {"mean": [], "std": []} for name in sched_list}     # throughput total
+
 
     for jf in jam_fracs:
         pct_served_trials_per_sched = {name: [] for name in sched_list}
+        Ttot_trials_per_sched = {name: [] for name in sched_list}
 
         for _trial in range(trials):
             # --- Topología aleatoria por trial
@@ -177,6 +180,7 @@ def simulate_schedulers_vs_jam(config_path: str):
             # --- Bucle de slots
             for _slot in range(n_slots):
                 # Canal “dinámico” por slot (si TDL/rician)
+                #print(f"Slot{_slot}")
                 snr_u_p = compute_snr_matrix(
                     ues_xy=ues_xy, gnb_xy=gxy, num_prbs=num_prbs, cfg=channel_cfg, rng=rng_master
                 )
@@ -202,11 +206,21 @@ def simulate_schedulers_vs_jam(config_path: str):
                 pct = float(np.sum(np.minimum(achieved_avg, demanded))) / float(np.sum(demanded) + 1e-12)
                 pct_served_trials_per_sched[name].append(pct)
 
+                Ttot = float(np.sum(achieved_avg))  # Mbps totales servidos en celda para este trial
+                Ttot_trials_per_sched[name].append(Ttot)
+                print(name, "pct=", pct, " Ttot=", Ttot)
+
         # --- Agrega (media, std) sobre trials para este jf
         for name in sched_list:
-            vals = np.array(pct_served_trials_per_sched[name]) * 100.0  # a %
-            stats[name]["mean"].append(float(vals.mean()))
-            stats[name]["std"].append(float(vals.std()))
+            # % demanda atendida
+            vals_pct = np.array(pct_served_trials_per_sched[name]) * 100.0  # a %
+            stats[name]["mean"].append(float(vals_pct.mean()))
+            stats[name]["std"].append(float(vals_pct.std()))
+
+            # Throughput total (Mbps)
+            vals_tput = np.array(Ttot_trials_per_sched[name])
+            tput_stats[name]["mean"].append(float(vals_tput.mean()))
+            tput_stats[name]["std"].append(float(vals_tput.std()))
 
         print(f"Jam={jf*100:.1f}% -> " + "  ".join(
             [f"{nm}: {stats[nm]['mean'][-1]:.1f}% ±{stats[nm]['std'][-1]:.1f}%" for nm in sched_list]
@@ -230,8 +244,29 @@ def simulate_schedulers_vs_jam(config_path: str):
     curve_path = os.path.join(figs_dir, "curve_pctjam_vs_pctserved_by_scheduler.png")
     plt.savefig(curve_path, dpi=150)
     plt.close()
+    print("Imagen de porcentaje de demanda guardada en:", curve_path)
 
-    print("Imagen guardada en:", curve_path)
+
+    # --- Plot: % jam vs throughput total (una curva por scheduler)
+    xs = np.array(jam_fracs) * 100.0
+    plt.figure()
+    for name in sched_list:
+        ys = np.array(tput_stats[name]["mean"])      # Mbps
+        yerr = np.array(tput_stats[name]["std"])     # Mbps
+        plt.plot(xs, ys, marker="o", label=name)
+        plt.fill_between(xs, ys - yerr, ys + yerr, alpha=0.2)
+
+    plt.xlabel("% de PRBs jammeados")
+    plt.ylabel("Throughput total medio (Mbps)")
+    plt.grid(True, linestyle="--", alpha=0.4)
+    plt.legend(title="Scheduler")
+    plt.tight_layout()
+
+    curve_path_tput = os.path.join(figs_dir, "curve_pctjam_vs_totalthroughput_by_scheduler.png")
+    plt.savefig(curve_path_tput, dpi=150)
+    plt.close()
+    print("Imagen de throughput guardada en:", curve_path_tput)
+
     return stats, curve_path, figs_dir
 
 
