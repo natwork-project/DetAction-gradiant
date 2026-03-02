@@ -258,7 +258,7 @@ def save_scheduler_plots(slots,
     axs[0].plot(slots, rr_mean_tput,  label="RR")
     axs[0].plot(slots, max_mean_tput, label="MAX")
     axs[0].plot(slots, pf_mean_tput,  label="PF")
-    axs[0].set_ylabel("Throughput medio (bit/s/Hz por usuario)")
+    axs[0].set_ylabel("Eficiencia espectral media (bit/s/Hz por usuario)")
     axs[0].set_title("Evolución por slot")
     axs[0].grid(True, alpha=0.3)
     axs[0].legend()

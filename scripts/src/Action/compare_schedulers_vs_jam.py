@@ -16,20 +16,20 @@ from NATWORK.scripts.src.Action.channel_models import (
 )
 from NATWORK.scripts.src.Action.action_scheduler import SimpleScheduler, MaxThroughputScheduler, PFScheduler
 
-#Rutas y helpers
+# Rutas y helpers
 def project_path(relative: str) -> str:
     return os.path.join(os.environ.get("PROJECT_ROOT", "."), relative)
 
 def ensure_dir(p: str):
     os.makedirs(p, exist_ok=True)
 
-#Capacidad por PRB (Shannon)
+# Capacidad por PRB (Shannon)
 def prb_capacity_mbps_from_snr_db(snr_db, prb_bw_hz: float):
     snr_lin = 10 ** (np.asarray(snr_db) / 10.0)
     c_bits_s = prb_bw_hz * np.log2(1.0 + snr_lin)
     return c_bits_s / 1e6  # Mbps
 
-#Jamming masks
+# Jamming masks
 def jam_mask_random(num_prbs, jam_frac, rng):
     return (rng.random(num_prbs) < jam_frac)
 
@@ -46,16 +46,16 @@ def jam_mask_blocks(num_prbs, jam_frac, block_size, rng):
         attempts += 1
     return mask
 
-#Capacidad sin jamming (cota superior libre de scheduler)
-#Da la referencia C₀ del canal (sin jam) para un snapshot: 
-#suma, PRB a PRB, de la mejor capacidad entre UEs (upper bound independiente del scheduler).
+# Capacidad sin jamming (cota superior libre de scheduler)
+# Da la referencia C₀ del canal (sin jam) para un snapshot:
+# suma, PRB a PRB, de la mejor capacidad entre UEs (upper bound independiente del scheduler).
 def total_capacity_upper_bound_no_jam(snr_prbs_2d, prb_bw_hz: float) -> float:
     # snr_prbs_2d: (U, P) en dB
     # Capacidad por PRB si asignas ese PRB al mejor UE para ese PRB
     caps_per_prb_best = prb_capacity_mbps_from_snr_db(np.max(snr_prbs_2d, axis=0), prb_bw_hz)
     return float(np.sum(caps_per_prb_best))
 
-#Crear scheduler
+# Crear scheduler
 def make_scheduler(name: str, num_users: int, user_rates, num_prbs: int, snr_prbs_2d, beta: float):
     name = name.upper()
     if name == "RR":
@@ -67,7 +67,7 @@ def make_scheduler(name: str, num_users: int, user_rates, num_prbs: int, snr_prb
     else:
         raise ValueError(f"Scheduler no soportado: {name}")
 
-#Correr un slot (medir throughput):
+# Correr un slot (medir throughput):
 def run_one_slot(sched, jam_mask, snr_prbs_2d, prb_bw_hz: float):
     # Actualiza estado de entrada del scheduler para este slot
     U, P = snr_prbs_2d.shape
@@ -83,7 +83,7 @@ def run_one_slot(sched, jam_mask, snr_prbs_2d, prb_bw_hz: float):
         achieved[u] = float(np.sum(caps))
     return achieved  # Mbps por UE en este slot
 
-#Simulación Monte Carlo multi-slot (mantiene el estado PF)
+# Simulación Monte Carlo multi-slot (mantiene el estado PF)
 def simulate_schedulers_vs_jam(config_path: str):
     cfg = load_config(project_path(config_path))
 
@@ -110,11 +110,11 @@ def simulate_schedulers_vs_jam(config_path: str):
     num_prbs  = int(exp.get("num_prbs", 150))
     num_users = int(exp.get("num_users", 10))
     seed      = int(exp.get("seed", 42))
-    trials    = int(exp.get("trials_per_point", 200))           # NUEVO
+    trials    = int(exp.get("trials_per_point", 200))
 
     jam = exp.get("jam", {})
     jam_mode  = jam.get("mode", "blocks")
-    jam_fracs = jam.get("fracs", [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]) # NUEVO
+    jam_fracs = jam.get("fracs", [0.0, 0.1, 0.2, 0.3, 0.4, 0.5])
     block_sz  = int(jam.get("block_size", 4))
 
     dem = exp.get("demand", {})
@@ -123,7 +123,7 @@ def simulate_schedulers_vs_jam(config_path: str):
     dem_max   = float(dem.get("max_mbps", 10.0))
     dem_fixed = float(dem.get("fixed_mbps", 10.0))
     dem_rho   = float(dem.get("rho", 0.80))    # (solo backlogged)
-    dem_split = dem.get("split", "equal")      
+    dem_split = dem.get("split", "equal")
 
     sched_list = [s.upper() for s in exp.get("schedulers", ["RR", "MAX", "PF"])]
     pf_cfg = exp.get("pf", {})
@@ -132,13 +132,22 @@ def simulate_schedulers_vs_jam(config_path: str):
     rng_master = np.random.default_rng(seed)
 
     # Resultados: por scheduler, vector de medias y std para cada jam_frac
-    stats = {name: {"mean": [], "std": []} for name in sched_list}          # % demanda
-    tput_stats = {name: {"mean": [], "std": []} for name in sched_list}     # throughput total
+    stats = {name: {"mean": [], "std": []} for name in sched_list}      # % demanda
+    tput_stats = {name: {"mean": [], "std": []} for name in sched_list} # throughput total
 
+    # C0 stats (capacidad ideal física)
+    c0_stats = {
+        "no_jam":  {"mean": [], "std": []},   # C0_t sin aplicar jamming
+        "with_jam": {"mean": [], "std": []},  # C0_t_jam usando solo PRBs libres
+    }
 
     for jf in jam_fracs:
         pct_served_trials_per_sched = {name: [] for name in sched_list}
         Ttot_trials_per_sched = {name: [] for name in sched_list}
+
+        # Listas para C0 medio por trial (promedio en slots)
+        C0_nojam_trials = []   # referencia ideal sin jam (por slot)
+        C0_jam_trials   = []   # referencia ideal con jam (por slot, solo PRBs libres)
 
         for _trial in range(trials):
             # --- Topología aleatoria por trial
@@ -146,7 +155,7 @@ def simulate_schedulers_vs_jam(config_path: str):
             ues_xy = generate_ue_positions(num_ues=num_users, area_size_m=area_size_m, seed=seed_topo)
             gxy = get_gnb_xy(area_size_m=area_size_m, gnb_xy=gnb_xy)
 
-            # --- Slot 0 SIN jamming para estimar C0 (upper bound)
+            # --- Slot 0 SIN jamming para estimar C0 (upper bound para construir demanda)
             snr_nojam = compute_snr_matrix(
                 ues_xy=ues_xy, gnb_xy=gxy, num_prbs=num_prbs, cfg=channel_cfg, rng=rng_master
             )
@@ -177,13 +186,17 @@ def simulate_schedulers_vs_jam(config_path: str):
             # --- Acumuladores de throughput medio por UE (sobre slots)
             achieved_sum = {name: np.zeros(num_users, dtype=float) for name in sched_list}
 
+            # --- Acumuladores de C0 por slot para este trial
+            C0_nojam_sum = 0.0
+            C0_jam_sum   = 0.0
+
             # --- Bucle de slots
             for _slot in range(n_slots):
-                # Canal “dinámico” por slot (si TDL/rician)
-                #print(f"Slot{_slot}")
+                # Canal “dinámico” por slot
                 snr_u_p = compute_snr_matrix(
                     ues_xy=ues_xy, gnb_xy=gxy, num_prbs=num_prbs, cfg=channel_cfg, rng=rng_master
                 )
+
                 # Máscara de jam por slot
                 if jam_mode == "random":
                     jam_mask = jam_mask_random(num_prbs, jf, rng_master)
@@ -192,25 +205,44 @@ def simulate_schedulers_vs_jam(config_path: str):
                 else:
                     raise ValueError(f"JAM mode no soportado: {jam_mode}")
 
+                # --- C0_t sin jam (ideal físico ignorando jam)
+                C0_t = total_capacity_upper_bound_no_jam(snr_u_p, prb_bw_hz)
+                C0_nojam_sum += C0_t
+
+                # --- C0_t_jam (ideal físico considerando solo PRBs libres)
+                snr_free = snr_u_p[:, ~jam_mask]  # (U, P_free)
+                if snr_free.size > 0:
+                    C0_t_jam = total_capacity_upper_bound_no_jam(snr_free, prb_bw_hz)
+                else:
+                    C0_t_jam = 0.0
+                C0_jam_sum += C0_t_jam
+
                 # Corre cada scheduler en este slot
                 for name, sched in sched_objs.items():
-                    # Inyecta SNR actual al objeto (muchas impls guardan ref; si no, reasigna)
-                    sched.snr_prbs = snr_u_p
                     slot_ach = run_one_slot(sched, jam_mask, snr_u_p, prb_bw_hz)
                     achieved_sum[name] += slot_ach
 
-            # --- KPI por trial: % demanda total atendida
+            # --- C0 medio por trial (promedio temporal sobre slots)
+            C0_avg_nojam = C0_nojam_sum / float(n_slots)
+            C0_avg_jam   = C0_jam_sum   / float(n_slots)
+            C0_nojam_trials.append(C0_avg_nojam)
+            C0_jam_trials.append(C0_avg_jam)
+
+            # --- KPI por trial: % demanda total atendida + throughput total
             for name in sched_list:
                 achieved_avg = achieved_sum[name] / float(n_slots)  # Mbps por UE (promedio temporal)
                 demanded = user_rates
+
+                # % de demanda atendida
                 pct = float(np.sum(np.minimum(achieved_avg, demanded))) / float(np.sum(demanded) + 1e-12)
                 pct_served_trials_per_sched[name].append(pct)
 
-                Ttot = float(np.sum(achieved_avg))  # Mbps totales servidos en celda para este trial
+                # Throughput total en la celda
+                Ttot = float(np.sum(achieved_avg))
                 Ttot_trials_per_sched[name].append(Ttot)
                 print(name, "pct=", pct, " Ttot=", Ttot)
 
-        # --- Agrega (media, std) sobre trials para este jf
+        # --- Agrega (media, std) sobre trials para este jf (schedulers)
         for name in sched_list:
             # % demanda atendida
             vals_pct = np.array(pct_served_trials_per_sched[name]) * 100.0  # a %
@@ -221,6 +253,14 @@ def simulate_schedulers_vs_jam(config_path: str):
             vals_tput = np.array(Ttot_trials_per_sched[name])
             tput_stats[name]["mean"].append(float(vals_tput.mean()))
             tput_stats[name]["std"].append(float(vals_tput.std()))
+
+        # --- Agrega (media, std) para C0 (ideal físico)
+        vals_c0_nojam = np.array(C0_nojam_trials)
+        vals_c0_jam   = np.array(C0_jam_trials)
+        c0_stats["no_jam"]["mean"].append(float(vals_c0_nojam.mean()))
+        c0_stats["no_jam"]["std"].append(float(vals_c0_nojam.std()))
+        c0_stats["with_jam"]["mean"].append(float(vals_c0_jam.mean()))
+        c0_stats["with_jam"]["std"].append(float(vals_c0_jam.std()))
 
         print(f"Jam={jf*100:.1f}% -> " + "  ".join(
             [f"{nm}: {stats[nm]['mean'][-1]:.1f}% ±{stats[nm]['std'][-1]:.1f}%" for nm in sched_list]
@@ -246,23 +286,31 @@ def simulate_schedulers_vs_jam(config_path: str):
     plt.close()
     print("Imagen de porcentaje de demanda guardada en:", curve_path)
 
-
-    # --- Plot: % jam vs throughput total (una curva por scheduler)
+    # --- Plot: % jam vs throughput total (una curva por scheduler + C0)
     xs = np.array(jam_fracs) * 100.0
     plt.figure()
+    # Schedulers
     for name in sched_list:
         ys = np.array(tput_stats[name]["mean"])      # Mbps
         yerr = np.array(tput_stats[name]["std"])     # Mbps
         plt.plot(xs, ys, marker="o", label=name)
         plt.fill_between(xs, ys - yerr, ys + yerr, alpha=0.2)
 
+    # C0 ideal sin jam (misma estadística de canal, sin aplicar máscara)
+    ys_c0_nojam = np.array(c0_stats["no_jam"]["mean"])
+    plt.plot(xs, ys_c0_nojam, linestyle="--", label="C0 ideal sin jam")
+
+    # C0 ideal con jam (solo PRBs libres)
+    ys_c0_jam = np.array(c0_stats["with_jam"]["mean"])
+    plt.plot(xs, ys_c0_jam, linestyle=":", label="C0 ideal con jam")
+
     plt.xlabel("% de PRBs jammeados")
     plt.ylabel("Throughput total medio (Mbps)")
     plt.grid(True, linestyle="--", alpha=0.4)
-    plt.legend(title="Scheduler")
+    plt.legend(title="Scheduler / C0")
     plt.tight_layout()
 
-    curve_path_tput = os.path.join(figs_dir, "curve_pctjam_vs_totalthroughput_by_scheduler.png")
+    curve_path_tput = os.path.join(figs_dir, "curve_pctjam_vs_totalthroughput_by_scheduler_and_C0.png")
     plt.savefig(curve_path_tput, dpi=150)
     plt.close()
     print("Imagen de throughput guardada en:", curve_path_tput)

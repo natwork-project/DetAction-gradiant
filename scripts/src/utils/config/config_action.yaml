@@ -34,7 +34,7 @@ experiment:
 
   demand:
     mode: "backlogged"              # "backlogged" | "random_uniform" | "fixed"
-    rho: 1.0                                          #fracción de la capacidad SIN jamming
+    rho: 0.8                                          #fracción de la capacidad SIN jamming
     split: "random_dirichlet"                         #"equal" o "random_dirichlet"
     min_mbps: 1.0                   # si mode = random_uniform
     max_mbps: 10.0
