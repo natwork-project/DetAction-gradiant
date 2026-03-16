@@ -158,7 +158,7 @@ def prb_fragmenter_exact(spec_complex: np.ndarray,
     df = fs / nfft
     bw_prb = 12.0 * scs_hz
     bins_per_prb = bw_prb / df
-    # Chequeo duro: queremos EXACTAMENTE 1 PRB = fragment_size bins
+    # queremos EXACTAMENTE 1 PRB = fragment_size bins
     if abs(bins_per_prb - fragment_size) > 1e-3:
         raise ValueError(f"Config incoherente: bins/PRB={bins_per_prb:.3f} != fragment_size={fragment_size}. Ajusta fs/nfft/scs.")
 
@@ -172,7 +172,7 @@ def prb_fragmenter_exact(spec_complex: np.ndarray,
         end   = start + total_bins
         spec_use = spec_complex[start:end]
     else:
-        n_prb = nfft // fragment_size  # aquí te dará 192 exacto
+        n_prb = nfft // fragment_size  #192 exacto
         total_bins = n_prb * fragment_size
         start = (nfft - total_bins)//2
         end   = start + total_bins
@@ -205,7 +205,7 @@ def fft_and_fragment(signal: np.ndarray,
         if debug:
             n_bad = np.size(signal) - np.isfinite(signal).sum()
             print(f"[fft_and_fragment][WARN] {dbg_tag} | señal con {n_bad} valores no finitos")
-        # no salimos aquí porque ya validas antes; si quieres, haz return []
+        
 
     # FFT y centrado
     spec = np.fft.fft(signal)
@@ -221,7 +221,7 @@ def fft_and_fragment(signal: np.ndarray,
     if central_fraction < 1.0:
         cf = max(0.0, min(1.0, float(central_fraction)))
         k_raw = int(round(cf * N))
-        k = max(k_raw, fragment_size)  # asegúrate de poder sacar al menos un frag
+        k = max(k_raw, fragment_size)  # sacar al menos un frag
         k = min(k, N)
         start = (N - k) // 2
         end = start + k
@@ -405,7 +405,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     collection = client["signaldb"]["sigmf"]
 
     filter_combined = config.get("filter_by_comment", False)
-    EXCLUDE_DAYS = {"2023-03-01"}  # ajustable
+    EXCLUDE_DAYS = {"2023-03-01"}  # ajustable, las capturas de esta fecha no sabíamos qué tenían
     signals_by_class = collect_candidates(
         collection,
         class_labels,
@@ -467,8 +467,8 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         #plot_spectrogram(raw, sig_rate, f"Original ({label})", str(sig_id), config["images_path"]+"/Captures")
 
 
-                    # Resampleo si es necesario (pilla un trozo de la señal en tiempo, si el jamming no lo cubre todo, puede estar cogiendo sin jamming, pero te aseguras el número de fragmentos por señal de Mongo)
-                    resampled_sig = resample_full_signal(raw, sig_rate, sample_rate) #DEBUG el len(raw), debería ser signal_length
+                    # Resampleo si es necesario
+                    resampled_sig = resample_full_signal(raw, sig_rate, sample_rate)
                     #DEBUG Para ver la pinta que tiene
                     #print(f"🔍 {label} Resampled - ID {sig_id} - min: {np.min(segment)}, max: {np.max(segment)}, len: {len(segment)}, rate: {sample_rate}")
                     if resampled_sig is None or len(resampled_sig) == 0:
@@ -508,13 +508,13 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         # obliga a múltiplo de PRB exacto
                         bw_hz = n_prb_use * bw_prb
 
-                    # --- DEBUG: log del recorte a nivel señal/label ---
+                    # DEBUG: log del recorte a nivel señal/label
                     if config.get("NAT_DEBUG_RECORTE", False):
                         print(f"[RECORTE] label={label} id={sig_id} cf={central_fraction:.2f} "
                             f"-> n_prb_use={n_prb_use}/{total_prbs} "
                             f"(esperado ~{int(round(total_prbs*central_fraction))})")
 
-                    # Espectrograma(s) de fragmentos (solo los 3 primeros para no saturar disco)
+                    # Espectrograma de fragmentos (solo los 3 primeros como ejemplo, se controla más abajo con "plotted")
                     if config.get("generate_spectrograms", False):
                         plotted = 0
                     #STFT y descarte de fragmentos que caen fuera de la parte central
@@ -553,7 +553,7 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                             # para debug/plots: reconstrucción rápida en tiempo de este PRB
                             if config.get("generate_spectrograms", False) and plotted < 3:
                                 fft_complex = (frag[0].astype(np.float32) + 1j * frag[1].astype(np.float32))
-                                # Reconstrucción "parcial" en tiempo: IFFT de ese bloque (ojo: no es la ventana completa)
+                                # Reconstrucción "parcial" en tiempo: IFFT de ese bloque (no es la ventana completa)
                                 time_recon = np.fft.ifft(np.fft.ifftshift(fft_complex))
                                 plot_spectrum(time_recon, sample_rate, f"Fragmento PRB {prb_idx}", str(sig_id), config["images_path"]+"/Captures", fragment_idx=plotted)
                                 plotted += 1

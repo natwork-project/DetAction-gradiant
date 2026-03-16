@@ -368,7 +368,7 @@ def main():
 
     # Tipos para guardado
     mask_uint8 = mask.astype(np.uint8, copy=False)     # 0/1 robusto cross-lang
-    probs_f32  = probs.astype(np.float32, copy=False)  # para schedulers "suaves" futuros
+    probs_f32  = probs.astype(np.float32, copy=False)  # para schedulers "blandos" 
     P = mask_uint8.shape[0]
 
     # Resolver carpeta de salida
@@ -416,7 +416,7 @@ def main():
     with open(meta_path, "w", encoding="utf-8") as f:
         json.dump(metadata, f, ensure_ascii=False, indent=2)
 
-    # (Opcional) CSV legible por humanos con cabecera fija
+    # CSV con cabecera fija
     try:
         with open(csv_path, "w", encoding="utf-8") as f:
             f.write("prb,jam,prob\n")
@@ -426,9 +426,9 @@ def main():
         print(f"- mask: {mask_path}")
         print(f"- probs: {probs_path}")
         print(f"- metadata: {meta_path}")
-        print(f"- csv (humano): {csv_path}")
+        print(f"- csv: {csv_path}")
     except Exception as e:
-        print(f"[WARN] No se pudo escribir CSV legible: {e}")
+        print(f"[WARN] No se pudo escribir CSV: {e}")
 
 
 

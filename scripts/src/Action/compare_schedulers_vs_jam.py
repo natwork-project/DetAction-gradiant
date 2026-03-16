@@ -1,4 +1,3 @@
-# compare_schedulers_vs_jam.py
 # ------------------------------------------------------------
 # Comparador RR / MAX / PF vs % de jamming (Monte Carlo, multi-slot)
 # Lee parámetros de config_action.yaml

@@ -13,7 +13,7 @@ from typing import Optional, Tuple
 import numpy as np
 import matplotlib.pyplot as plt
 
-# (Opcional) si usas el config.yaml del proyecto para rutas:
+# (Opcional) config.yaml del proyecto para rutas:
 try:
     from NATWORK.scripts.src.utils.config import load_config
 except Exception:
@@ -23,7 +23,7 @@ except Exception:
 # ==========================
 # ==== Hiperparámetros  ====
 # ==========================
-# Puedes ignorarlos si llamas a las funciones directamente desde tu script principal.
+
 AREA_SIZE_M_DEFAULT: float = 100.0
 NUM_UES_DEFAULT: int = 10
 GNB_XY_DEFAULT: Tuple[float, float] = (50.0, 50.0)

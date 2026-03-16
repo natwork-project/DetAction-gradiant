@@ -1,4 +1,7 @@
 #!/bin/bash
+
+#script que genera el dataset para la CNN, a partir de señales de la base de datos que se han postprocesado (descartado algunas, resampleando, cortando las partes de ruido en 
+#las de jamming, obteniendo los fragmentos de tamaño 8192 y normalizando dichos fragmentos una vez obtenidos todos)
 docker run --rm -it --gpus all --name jpose_natwork \
   --network mongodb_network \
   -v /home/jpose/NATWORK/COM-NATWORK-PR-01531-DetAction:/app/NATWORK \

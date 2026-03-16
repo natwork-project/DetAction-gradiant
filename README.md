@@ -35,31 +35,36 @@ In order to generate documentation, simply run:
 poetry run pdoc -o docs -d google com_natwork_pr_01531_detaction
 ```
 
-## Installation
+## Documentacion del repo
+Este repositorio incluye el código tanto para la parte de detección (CNN), como las simulaciones de la parte de action (schedulers), como un código que hace una inferencia usando el modelo entrenado y presenta resultados para que el scheduler lo pueda usar (aunque en una xapp igual hay que hacerlo de otra manera, pero seguramente con la misma estructura de salida de la inferencia).
 
-In order to install the project, simply run:
 
-```bash
-poetry install
-```
 
-## Building
+## Installation and building
 
-In order to generate a .whl file to distribute the project, simply run:
+Todo el código se ejecuta levantando un contenedor y ejecutándolo ahí, donde están las dependencias y se conecta con el servidor de MLflow desplegado en otro contenedor de guybrush. Para ello ejecutar el comando:
 
 ```bash
-poetry build
+./docker_build.sh 
 ```
-
-## Testing
-
+Este contenedor se usa luego con los scripts que están dentro de scripts/run/. Están distribuidos por carpetas según su función a grandes rasgos, y en cada .sh se puede ver el fichero python al que se llama.
+Como primera opción recomiendo ejecutar 
 ```bash
-pytest tests                                           # Will run all tests
-pytest tests/test_module.py                            # Will run test module
-pytest tests/test_module.py::test_function             # Will run test function inside test module
-pytest tests/test_module.py::TestClass::test_method    # Will run test method inside test class
+./scripts/run/Utils/Mlflow/docker_test.sh --run-external
+``` 
+para comprobar la conexión y estado del servidor de MLflow, si da problemas o está caído, gente que ha trabajado con él son Mutaz (mabueisheh@gradiant.org) y Aurora (apperez@gradiant.org) entre otros. También revisar que no sea problema de la red docker con docker network ls
+```bash
+docker network ls
 ```
+y buscando mlflow_default, que tiene que existir (nuestros .sh se conectan a esa red, que era la que usaba MLflow)
 
+## Uso
+Hablar de config.yaml (y config_action.yaml).
+Explicar los .sh para entrenamiento y su orden, y donde ver resultados en mlflow
+Explicar los de action respecto a las páginas de confluence
+Comentario en los de Utils
+
+De las diferentes carpetas que hay en /run, la que tiene más importancia es posiblemente la de /Detection, ya que es la que tiene los .sh que más tiempo requieren
 ## License
 
 Developed by Centro Tecnolóxico de Telecomunicacións de Galicia (GRADIANT) (c) 2025

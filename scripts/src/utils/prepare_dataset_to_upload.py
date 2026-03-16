@@ -115,7 +115,7 @@ if __name__ == "__main__":
         val_pkl=val_pkl,
         out_pt=out_pt,
         config=config,
-        per_class=50,       # 50 de 5G + 50 de jamming => 100 total
+        per_class=5000,       # 50 de 5G + 50 de jamming => 100 total
         seed=1234,
         include_ids=False,  # más privado
     )

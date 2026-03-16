@@ -1,5 +1,6 @@
 #!/bin/bash
-
+#ejecuta inferencia usando el modelo sobre una señal de la base de datos, y devuelve el array de PRBs con flags y también probabilidades (por si se quieren usar)
+#por defecto guarda resultados en donde indica config.yaml, campo "results_path"
 docker run --rm -it --gpus all --name jpose_natwork \
   --network mongodb_network \
   -v /home/jpose/NATWORK/COM-NATWORK-PR-01531-DetAction:/app/NATWORK \

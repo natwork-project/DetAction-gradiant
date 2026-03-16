@@ -1,6 +1,6 @@
 #!/bin/bash
 set -e
-
+#script para guardar el .pkl como npz
 docker run --rm -it --gpus all --name jpose_natwork_npz \
   --network mongodb_network \
   -v /home/jpose/NATWORK/COM-NATWORK-PR-01531-DetAction:/app/NATWORK \

@@ -1,6 +1,6 @@
 #!/bin/bash
-
-docker run --rm -it --gpus all --name jpose_natwork_train \
+#Script para generar un .pt para subir a la plataforma de datasets natwork-data-portal.iti.gr
+docker run --rm -it --gpus all --name jpose_natwork \
   --network mongodb_network \
   -v /home/jpose/NATWORK/COM-NATWORK-PR-01531-DetAction:/app/NATWORK \
   -v /data/slise-db/mongodb/data/db:/data/db \
@@ -12,4 +12,4 @@ docker run --rm -it --gpus all --name jpose_natwork_train \
   harbor.gradiant.org/com-natwork-pr-01531/natwork_poetrydeps:mlflow_deps \
   bash -c "cd /app && \
            export PYTHONPATH=/app && \
-           poetry run python NATWORK/scripts/src/train.py"
+           poetry run python NATWORK/scripts/src/utils/prepare_dataset_to_upload.py"
