@@ -24,23 +24,13 @@ Project's version should be updated, when applicable:
 
 ## Prerequisites
 
-- [Poetry](https://github.com/python-poetry/poetry)
-- [Pyenv](https://github.com/pyenv/pyenv)
-
-## Documentation
-
-In order to generate documentation, simply run:
-
-```bash
-poetry run pdoc -o docs -d google com_natwork_pr_01531_detaction
-```
+- [Docker](https://docs.docker.com/engine/install/ubuntu/)
 
 ## Documentacion del repo
 Este repositorio incluye el código tanto para la parte de detección (CNN), como las simulaciones de la parte de action (schedulers), como un código que hace una inferencia usando el modelo entrenado y presenta resultados para que el scheduler lo pueda usar (aunque en una xapp igual hay que hacerlo de otra manera, pero seguramente con la misma estructura de salida de la inferencia).
 
 
-
-## Installation and building
+## Instalación
 
 Todo el código se ejecuta levantando un contenedor y ejecutándolo ahí, donde están las dependencias y se conecta con el servidor de MLflow desplegado en otro contenedor de guybrush. Para ello ejecutar el comando:
 
@@ -60,11 +50,37 @@ y buscando mlflow_default, que tiene que existir (nuestros .sh se conectan a esa
 
 ## Uso
 Hablar de config.yaml (y config_action.yaml).
-Explicar los .sh para entrenamiento y su orden, y donde ver resultados en mlflow
-Explicar los de action respecto a las páginas de confluence
-Comentario en los de Utils
+La mayoría de parámetros relevantes para la generación del dataset y el entrenamiento de la CNN se definen en
+```bash
+/scripts/src/utils/config/config.yaml
+```
+y casi todos los scripts leen dicho archivo. Para la parte de las simulaciones también hay parámetros en 
+```bash
+/scripts/src/utils/config/config_action.yaml
+```
+Los scripts de código python se ejecutan usando el contenedor docker previamente levantado, que copia el volumen y ejecuta con las dependencias. Esto hace que navegar entre referencias en el editor pueda ser algo más tedioso porque no las linkea igual, pero así está aislado del resto de guybrush.
+Para ejecutarlos están el conjunto de archivos .sh dentro de 
+```bash
+/scripts/run/
+```
+que se divide a su vez en más carpetas.
+La carpeta /Action tiene los scritps usados para la obtención de resultados de simulación, desde obtención de gráficas como la topología de gNB y UE, como comparativas de los diferentes schedulers (MAX-Throughput, Round-Robin y Proportional Fair). En principio se han sacado todos los resultados requeridos en la parte de simulación (tanto comparando los schedulers como su comportamiento en escenarios de PRBs jammeados) y se han volcado en Confluence: https://intranet.gradiant.org/confluence/display/NATWORK/Simulaciones+del+scheduler+de+reAction y https://intranet.gradiant.org/confluence/pages/viewpage.action?pageId=233785629
 
-De las diferentes carpetas que hay en /run, la que tiene más importancia es posiblemente la de /Detection, ya que es la que tiene los .sh que más tiempo requieren
+La carpeta /Detection es la que define la generación del dataset y el entrenamiento con el mismo. Si se quiere generar un dataset nuevo, con ciertas características configuradas config.yaml como se ha descrito antes, hay que ejecutar:
+```bash
+./scripts/run/Detection/docker_prepare_dataset_from_mongo.sh
+```
+y para realizar un entrenamiento y subirlo a MLflow se usa
+```bash
+./scripts/run/Detection/docker_train.sh
+```
+en principio si se genera un dataset con unos parámetros definidos en config.yaml y se entrena con el mismo, no debería haber ningún error. Al realizar un entrenamiento, para acceder a MLflow desde casa y revisar tanto las métricas, parámetros y artefactos (que incluyen plots, el config.yaml y los pesos), se puede seguir estaguía: https://intranet.gradiant.org/confluence/pages/viewpage.action?pageId=214744217, a partir del "Paso . Conexión remota desde tu PC". Dentro de MLflow, hay una carpeta de experimento con el nombre del proyecto de NATWORK, ahí se pueden ver volcados los resultados de los entrenamientos, ordenarlos, entrar para ver todo lo subido por entrenaminto, etc.
+
+La carpeta de reAction tiene un script realmente relevante, /scripts/run/reAction/infer_prb_jamming.sh, que coge una captura de ejemplo de las guardadas en la base de datos y devuelve los PRBs con sus flags de detección de jamming y las probabilidades asociadas a que sea jamming (que finalmente creo que no van a tener utilidad pero por si se quería usar para detecciones más "blandas" combinándolo con otro algoritmo de CERTH/HES-SO), las imprime por terminal y al final las guarda en una serie de archivos dentro de una carpeta generada "INFER_fechayhora", dentro de /scripts/results
+
+La carpeta de Utils tiene .sh que he ido utilizando para explorar en su momento la BDD de MongoDB, testear la conexión con MLflow como se explicó antes, y funcionalidades como limpiar resultados cuando se acumulan muchos, entrar en el contenedor de docker para revisar cosas, cambiar formatos de archivos, generar dataset para subir a la plataforma de NATWORK, etc. No deberían aportar demasiado utilizarlas, son cosas más residuales.
+
+
 ## License
 
 Developed by Centro Tecnolóxico de Telecomunicacións de Galicia (GRADIANT) (c) 2025

@@ -17,13 +17,13 @@ nfft: 1572864
 hop: 1572864               # sin solape en t (hop = nfft//2 para solape del 50% en la STFT)
 scs_hz: 15000              # o 30000
 fragment_size: 8192        # 1 PRB = 8192 bins
-step: 0.7                  # solape en frecuencia
+step: 1.0                  # solape en frecuencia ( entre 0 y 1, > número indica menos solape, p.ej: 0.7 indica un 30% de solape)
 num_signals_per_class_by_label:
-  "5G": 156
-  "jamming": 301
-filter_by_comment: false
+  "5G": 15 #156 máximo
+  "jamming": 30 #301 máximo
+filter_by_comment: false #filtro para coger sólo las que tienen jamming+5G, porque en la BDD estaban separadas con comentarios
 #norm_signal : false
-norm_fragments: true
+norm_fragments: true #normalizar en media y varianza los fragmentos obtenidos
 
 is_complex: true
 
