@@ -22,7 +22,7 @@ Project's version should be updated, when applicable:
 - In the \_\_init\_\_.py file inside com_natwork_pr_01531_detaction
 - In the pyproject.toml file.
 
-## Prerequisites
+## Prerrequisitos
 
 - [Docker](https://docs.docker.com/engine/install/ubuntu/)
 
@@ -38,14 +38,13 @@ harbor.gradiant.org/com-natwork-pr-01531/natwork_poetrydeps:mlflow_deps
 ```
 
 ### Importante:
-Retocar los .sh dentro de scripts/run/, porque tienen rutas a mi carpeta de guybrush. Esto hay que hacerlo para todos esos archivos.
+Retocar los .sh dentro de scripts/run/, porque tienen rutas a mi carpeta de guybrush en el volumen -v que copian. Esto hay que hacerlo para todos esos archivos .sh.
 A mayores, crear dos carpetas:
 
 ``` bash
 /Images
 /scripts/results
 ```
-
 Este contenedor se usa luego con los scripts que están dentro de scripts/run/. Están distribuidos por carpetas según su función a grandes rasgos, y en cada .sh se puede ver el fichero python al que se llama.
 Como primera opción recomiendo ejecutar:
 ```bash
@@ -89,7 +88,7 @@ La carpeta de reAction tiene un script realmente relevante,
 ```bash
  /scripts/run/reAction/infer_prb_jamming.sh
 ```
- que coge una captura de ejemplo de las guardadas en la base de datos y devuelve los PRBs con sus flags de detección de jamming y las probabilidades asociadas a que sea jamming (que finalmente creo que no van a tener utilidad pero por si se quería usar para detecciones más "blandas" combinándolo con otro algoritmo de CERTH/HES-SO), las imprime por terminal y al final las guarda en una serie de archivos dentro de una carpeta generada "INFER_fechayhora", dentro de /scripts/results
+ que coge una captura de ejemplo de las guardadas en la base de datos y devuelve los PRBs con sus flags de detección de jamming (1 es jamming, 0 no) y las probabilidades asociadas a que sea jamming (que finalmente creo que no van a tener utilidad pero por si se quería usar para detecciones más "blandas" combinándolo con otro algoritmo de CERTH/HES-SO), las imprime por terminal y al final las guarda en una serie de archivos dentro de una carpeta generada "INFER_fechayhora", dentro de /scripts/results, Hay un .json de metadatos, un .csv que guarda lo impreso por terminal para que sea legible, y un .npy que es realmente el array con la máscara que indica los PRBs a bloquear (un array de uint8 básicamente).
 
 La carpeta de Utils tiene .sh que he ido utilizando para explorar en su momento la BDD de MongoDB, testear la conexión con MLflow como se explicó antes, y funcionalidades como limpiar resultados cuando se acumulan muchos, entrar en el contenedor de docker para revisar cosas, cambiar formatos de archivos, generar dataset para subir a la plataforma de NATWORK, etc. No deberían aportar demasiado utilizarlas, son cosas más residuales.
 
