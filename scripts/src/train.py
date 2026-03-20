@@ -189,7 +189,7 @@ def run():
             n_classes=config["n_classes"],
             params=config["model_params"],
             is_complex=config["is_complex"],
-            use_conv_head=True
+            use_conv_head=config["use_conv_head"]
         ).to(device)
 
         # Cargar datasets preprocesados y obtener pesos para la loss

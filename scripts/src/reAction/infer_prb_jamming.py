@@ -86,7 +86,7 @@ class PRBInferencer:
             n_classes=self.config["n_classes"],
             params=self.config["model_params"],
             is_complex=self.config.get("is_complex", True),
-            use_conv_head=False,
+            use_conv_head=self.config["use_conv_head"],
         ).to(self.device)
         state = torch.load(model_ckpt, map_location=self.device)
         self.model.load_state_dict(state)

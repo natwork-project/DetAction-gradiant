@@ -32,13 +32,22 @@ Este repositorio incluye el código tanto para la parte de detección (CNN), com
 
 ## Instalación
 
-Todo el código se ejecuta levantando un contenedor y ejecutándolo ahí, donde están las dependencias y se conecta con el servidor de MLflow desplegado en otro contenedor de guybrush. Para ello ejecutar el comando:
-
+Todo el código se ejecuta levantando un contenedor y ejecutándolo ahí, donde están las dependencias y se conecta con el servidor de MLflow desplegado en otro contenedor de guybrush. Dicho contenedor viene de harbor y se llama como: 
 ```bash
-./docker_build.sh 
+harbor.gradiant.org/com-natwork-pr-01531/natwork_poetrydeps:mlflow_deps
 ```
+
+### Importante:
+Retocar los .sh dentro de scripts/run/, porque tienen rutas a mi carpeta de guybrush. Esto hay que hacerlo para todos esos archivos.
+A mayores, crear dos carpetas:
+
+``` bash
+/Images
+/scripts/results
+```
+
 Este contenedor se usa luego con los scripts que están dentro de scripts/run/. Están distribuidos por carpetas según su función a grandes rasgos, y en cada .sh se puede ver el fichero python al que se llama.
-Como primera opción recomiendo ejecutar 
+Como primera opción recomiendo ejecutar:
 ```bash
 ./scripts/run/Utils/Mlflow/docker_test.sh --run-external
 ``` 
@@ -74,9 +83,13 @@ y para realizar un entrenamiento y subirlo a MLflow se usa
 ```bash
 ./scripts/run/Detection/docker_train.sh
 ```
-en principio si se genera un dataset con unos parámetros definidos en config.yaml y se entrena con el mismo, no debería haber ningún error. Al realizar un entrenamiento, para acceder a MLflow desde casa y revisar tanto las métricas, parámetros y artefactos (que incluyen plots, el config.yaml y los pesos), se puede seguir estaguía: https://intranet.gradiant.org/confluence/pages/viewpage.action?pageId=214744217, a partir del "Paso . Conexión remota desde tu PC". Dentro de MLflow, hay una carpeta de experimento con el nombre del proyecto de NATWORK, ahí se pueden ver volcados los resultados de los entrenamientos, ordenarlos, entrar para ver todo lo subido por entrenaminto, etc.
+en principio si se genera un dataset con unos parámetros definidos en config.yaml y se entrena con el mismo, no debería haber ningún error. Al realizar un entrenamiento, para acceder a MLflow desde casa y revisar tanto las métricas, parámetros y artefactos (que incluyen plots, el config.yaml y los pesos), se puede seguir esta guía: https://intranet.gradiant.org/confluence/pages/viewpage.action?pageId=214744217, a partir del "Paso 5. Conexión remota desde tu PC". Dentro de MLflow, hay una carpeta de experimento con el nombre del proyecto de NATWORK, ahí se pueden ver volcados los resultados de los entrenamientos, ordenarlos, entrar para ver todo lo subido por entrenaminto, etc.
 
-La carpeta de reAction tiene un script realmente relevante, /scripts/run/reAction/infer_prb_jamming.sh, que coge una captura de ejemplo de las guardadas en la base de datos y devuelve los PRBs con sus flags de detección de jamming y las probabilidades asociadas a que sea jamming (que finalmente creo que no van a tener utilidad pero por si se quería usar para detecciones más "blandas" combinándolo con otro algoritmo de CERTH/HES-SO), las imprime por terminal y al final las guarda en una serie de archivos dentro de una carpeta generada "INFER_fechayhora", dentro de /scripts/results
+La carpeta de reAction tiene un script realmente relevante,
+```bash
+ /scripts/run/reAction/infer_prb_jamming.sh
+```
+ que coge una captura de ejemplo de las guardadas en la base de datos y devuelve los PRBs con sus flags de detección de jamming y las probabilidades asociadas a que sea jamming (que finalmente creo que no van a tener utilidad pero por si se quería usar para detecciones más "blandas" combinándolo con otro algoritmo de CERTH/HES-SO), las imprime por terminal y al final las guarda en una serie de archivos dentro de una carpeta generada "INFER_fechayhora", dentro de /scripts/results
 
 La carpeta de Utils tiene .sh que he ido utilizando para explorar en su momento la BDD de MongoDB, testear la conexión con MLflow como se explicó antes, y funcionalidades como limpiar resultados cuando se acumulan muchos, entrar en el contenedor de docker para revisar cosas, cambiar formatos de archivos, generar dataset para subir a la plataforma de NATWORK, etc. No deberían aportar demasiado utilizarlas, son cosas más residuales.
 

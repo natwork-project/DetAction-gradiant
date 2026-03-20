@@ -10,6 +10,7 @@ model_params:
   stride: [2, 2, 2, 2]
   channels: [8, 16, 32, 64]
   dropout: 0.3
+use_conv_head: false #solo poner a true para pruebas con la DPU, cambia la última capa
 
 #STFT and preprocessing fields:
 sample_rate: 34_560_000    # o 69_120_000 para SCS=30k
