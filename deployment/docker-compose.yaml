@@ -1,0 +1,163 @@
+networks:
+  srsRAN_open5GS_network:
+    ipam:
+      config:
+        - subnet: 172.22.0.0/24
+
+services: 
+  mongo:
+    container_name: mongo
+    image: mongo:4.4.13
+    environment:
+      MONGO_INITDB_DATABASE: open5gs
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.2
+  amf:
+    container_name: amf
+    image: openverso/open5gs:2.4.9
+    volumes:
+      - ./core5g/config/amf.yaml:/opt/open5gs/etc/open5gs/amf.yaml
+    command: 
+      - open5gs-amfd 
+    # environment:
+      # MCC: ${MCC}
+      # MNC: ${MNC}
+    restart : on-failure
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.12
+    
+  ausf:
+    container_name: ausf
+    image: openverso/open5gs:2.4.9
+    volumes:
+      - ./core5g/config/ausf.yaml:/opt/open5gs/etc/open5gs/ausf.yaml
+    command: 
+      - open5gs-ausfd
+    restart : on-failure
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.3
+    
+  bsf:
+    container_name: bsf
+    image: openverso/open5gs:2.4.9
+    volumes:
+      - ./core5g/config/bsf.yaml:/opt/open5gs/etc/open5gs/bsf.yaml
+    command: 
+      - open5gs-bsfd
+    restart : on-failure
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.4
+
+  nrf:
+    container_name: nrf
+    image: openverso/open5gs:2.4.9
+    volumes:
+      - ./core5g/config/nrf.yaml:/opt/open5gs/etc/open5gs/nrf.yaml
+    command: open5gs-nrfd
+    restart : on-failure
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.5
+    
+  nssf:
+    container_name: nssf
+    image: openverso/open5gs:2.4.9
+    command: open5gs-nssfd   
+    restart : on-failure 
+    volumes:
+      - ./core5g/config/nssf.yaml:/opt/open5gs/etc/open5gs/nssf.yaml   
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.6 
+  pcf:
+    container_name: pcf
+    image: openverso/open5gs:2.4.9
+    volumes:
+      - ./core5g/config/pcf.yaml:/opt/open5gs/etc/open5gs/pcf.yaml
+    command: 
+      - open5gs-pcfd
+    environment:
+      DB_URI: mongodb://mongo/open5gs
+    restart : on-failure
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.7
+    
+  smf:
+    container_name: smf
+    image: openverso/open5gs:2.4.9
+    volumes:
+      - ./core5g/config/smf.yaml:/opt/open5gs/etc/open5gs/smf.yaml
+    command: open5gs-smfd    
+    restart : on-failure 
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.8
+    
+  udm:
+    container_name: udm
+    image: openverso/open5gs:2.4.9
+    volumes:
+      - ./core5g/config/udm.yaml:/opt/open5gs/etc/open5gs/udm.yaml
+    restart: on-failure
+    command: 
+      - open5gs-udmd
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.9
+    
+  udr:
+    container_name: udr
+    image: openverso/open5gs:2.4.9
+    volumes:
+      - ./core5g/config/udr.yaml:/opt/open5gs/etc/open5gs/udr.yaml
+    restart: on-failure
+    environment:
+      DB_URI: mongodb://mongo/open5gs
+    command: 
+      - open5gs-udrd
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.10
+    
+  upf:
+    container_name: upf
+    image: openverso/open5gs:2.4.9
+    volumes:
+      - ./core5g/config/upf.yaml:/opt/open5gs/etc/open5gs/upf.yaml
+    command:
+      - open5gs-upfd
+    cap_add:
+      - all
+    privileged: true
+    restart: on-failure
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.11
+
+  gnb:
+    container_name: gnb
+    image: harbor.gradiant.org/com-prophet-pr-01513/gnb_soapy:dev #check is the image is installed
+    volumes:
+      - ./gnb/gnb_config.yaml:/srsRAN_Project/gnb_config.yaml
+      - ./gnb/gnb.log:/srsRAN_Project/logs/gnb.log
+      - /dev/bus/usb:/dev/bus/usb
+      - /usr/local/share/uhd/images:/usr/share/uhd/images #it depends on where is the package located!
+    # environment:
+    #   MCC: ${MCC}
+    #   MNC: ${MNC}
+    privileged: true
+    user: root
+    logging:
+      options:
+        max-size: "50m"
+    cap_add:
+      - all
+    networks:
+      srsRAN_open5GS_network:
+        ipv4_address: 172.22.0.13
+    command: ["tail", "-f", "/dev/null"]
