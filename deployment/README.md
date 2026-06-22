@@ -37,7 +37,7 @@
     sudo ./quectel-CM -s internet
     ```
 
-    Or see metrics in real time and save a file (Terminal 1):
+    See metric report in real time (Terminal 1):
     ```shell
     poetry run python periodic_signal_quality5g.py <file_name>
     ```
