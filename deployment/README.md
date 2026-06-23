@@ -22,6 +22,11 @@
     ./build/apps/gnb/gnb -c gnb_config.yaml
     ```
 
+    To stop and remove the network (Terminal 1):
+    ```
+    docker compose down -v
+    ```
+
 2. **UE deployment**
 
     Configure Quectel (Terminal 1):

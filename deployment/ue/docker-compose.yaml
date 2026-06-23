@@ -1,0 +1,18 @@
+
+services:
+  quectel:
+    build: .
+    container_name: quectel_modem
+    # To access hardware
+    privileged: true
+    # Same network as host
+    network_mode: host
+    # Quectel device
+    devices:
+      - "/dev/ttyUSB3:/dev/ttyUSB3"
+      - "/dev/cdc-wdm0:/dev/cdc-wdm0"
+    stdin_open: true
+    tty: true
+    volumes:
+      - .:/app
+    restart: unless-stopped
