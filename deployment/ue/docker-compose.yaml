@@ -16,3 +16,22 @@ services:
     volumes:
       - .:/app
     restart: unless-stopped
+
+  usrp:
+    build:
+      context: .
+      dockerfile: Dockerfile.usrp
+    container_name: usrp_sniffer
+    # To access hardware
+    privileged: true
+    devices:
+      - "/dev/bus/usb:/dev/bus/usb"
+    # For GNURadio GUI
+    environment:
+      - DISPLAY=${DISPLAY}
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix
+      - .:/app
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
