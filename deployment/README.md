@@ -59,8 +59,8 @@ poetry run python periodic_signal_quality5g.py
 ```
 ## Sniffer
 
-Check USRP (Terminal 1):
-```shell
-docker exec -it usrp_sniffer bash
-uhd_find_devices
-```
+Web Server (GNU Radio GUI):
+- Go to http://10.100.0.9:6080/vnc.html with password "detaction"
+- You can open GNUradio and manage the USRP with the terminal as well
+- GNUradio flowgraphs must be saved at app/gnuradio_files
+
