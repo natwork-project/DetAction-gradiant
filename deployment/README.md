@@ -4,6 +4,7 @@
 
 Start containers (Terminal 1):
 ```shell
+cd network/
 docker compose up -d
 ```
 
@@ -12,12 +13,6 @@ SIM registration and AMF logs (Terminal 1):
 cd core5g/
 ./register_subscribers.sh
 docker logs -f amf
-```
-
-gNB deployment (Terminal 2):
-```shell
-docker exec -it gnb /bin/bash
-./build/apps/gnb/gnb -c gnb_config.yaml
 ```
 
 To stop and remove the network (Terminal 1):
@@ -43,7 +38,7 @@ Configure Quectel (Terminal 1):
 ```shell
 docker exec -it quectel_modem bash
 cd python_at/
-poetry run python at_testbed_78.py
+poetry run python at_testbed_77.py
 ```
 
 Connect the Quectel (Terminal 2):
