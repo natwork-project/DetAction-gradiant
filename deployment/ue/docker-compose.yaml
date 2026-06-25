@@ -1,7 +1,9 @@
 
 services:
   quectel:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile.quectel
     container_name: quectel_modem
     # To access hardware
     privileged: true
@@ -17,21 +19,21 @@ services:
       - .:/app
     restart: unless-stopped
 
-  usrp:
+  usrp_gnuradio:
     build:
       context: .
-      dockerfile: Dockerfile.usrp
-    container_name: usrp_sniffer
-    # To access hardware
+      dockerfile: Dockerfile.usrp.gnu
+    container_name: usrp_gnuradio_web
     privileged: true
     devices:
       - "/dev/bus/usb:/dev/bus/usb"
-    # For GNURadio GUI
-    environment:
-      - DISPLAY=${DISPLAY}
+    ipc: host
+    ports:
+      - "6080:6080"
     volumes:
-      - /tmp/.X11-unix:/tmp/.X11-unix
-      - .:/app
+      - .:/root/app
+      - ./gnuradio_files:/gnuradio_files
     stdin_open: true
     tty: true
     restart: unless-stopped
+
