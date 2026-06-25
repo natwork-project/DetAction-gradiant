@@ -37,7 +37,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: 3.6e9
+    value: 3.9e9
   states:
     bus_sink: false
     bus_source: false
@@ -73,7 +73,7 @@ blocks:
     alpha8: '1.0'
     alpha9: '1.0'
     autoscale: 'False'
-    average: '1.0'
+    average: '0.1'
     axislabels: 'True'
     bw: samp_rate
     color1: '"blue"'
@@ -376,7 +376,7 @@ blocks:
     dc_offs_enb9: default
     dev_addr: type=b200
     dev_args: ''
-    gain0: '50'
+    gain0: '60'
     gain1: '0'
     gain10: '0'
     gain11: '0'
