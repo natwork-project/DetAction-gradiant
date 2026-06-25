@@ -1,17 +1,41 @@
 networks:
-  srsRAN_open5GS_network:
+  ocudo_open5GS_network:
     ipam:
       config:
         - subnet: 172.22.0.0/24
 
-services: 
+services:
+  ocudu-gnb:
+    build: .
+    container_name: ocudu-gnb
+    privileged: true
+    cap_add:
+      - SYS_NICE
+    ulimits:
+      rtprio: 99
+      memlock: -1
+    devices:
+      - /dev/bus/usb:/dev/bus/usb
+    volumes:
+      - ./gnb_config.yaml:/etc/ocudu/gnb_config.yaml
+      - ./logs:/var/log/ocudu
+    stdin_open: true
+    tty: true
+    networks:
+      ocudo_open5GS_network:
+        ipv4_address: 172.22.0.13
+    command:
+      - gnb
+      - -c
+      - /etc/ocudu/gnb_config.yaml
+
   mongo:
     container_name: mongo
     image: mongo:4.4.13
     environment:
       MONGO_INITDB_DATABASE: open5gs
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.2
   amf:
     container_name: amf
@@ -25,7 +49,7 @@ services:
       # MNC: ${MNC}
     restart : on-failure
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.12
     
   ausf:
@@ -37,7 +61,7 @@ services:
       - open5gs-ausfd
     restart : on-failure
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.3
     
   bsf:
@@ -49,7 +73,7 @@ services:
       - open5gs-bsfd
     restart : on-failure
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.4
 
   nrf:
@@ -60,7 +84,7 @@ services:
     command: open5gs-nrfd
     restart : on-failure
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.5
     
   nssf:
@@ -71,7 +95,7 @@ services:
     volumes:
       - ./core5g/config/nssf.yaml:/opt/open5gs/etc/open5gs/nssf.yaml   
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.6 
   pcf:
     container_name: pcf
@@ -84,7 +108,7 @@ services:
       DB_URI: mongodb://mongo/open5gs
     restart : on-failure
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.7
     
   smf:
@@ -95,7 +119,7 @@ services:
     command: open5gs-smfd    
     restart : on-failure 
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.8
     
   udm:
@@ -107,7 +131,7 @@ services:
     command: 
       - open5gs-udmd
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.9
     
   udr:
@@ -121,7 +145,7 @@ services:
     command: 
       - open5gs-udrd
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.10
     
   upf:
@@ -136,28 +160,5 @@ services:
     privileged: true
     restart: on-failure
     networks:
-      srsRAN_open5GS_network:
+      ocudo_open5GS_network:
         ipv4_address: 172.22.0.11
-
-  gnb:
-    container_name: gnb
-    image: harbor.gradiant.org/com-prophet-pr-01513/gnb_soapy:dev #check is the image is installed
-    volumes:
-      - ./gnb/gnb_config.yaml:/srsRAN_Project/gnb_config.yaml
-      - ./gnb/gnb.log:/srsRAN_Project/logs/gnb.log
-      - /dev/bus/usb:/dev/bus/usb
-      - /usr/local/share/uhd/images:/usr/share/uhd/images #it depends on where is the package located!
-    # environment:
-    #   MCC: ${MCC}
-    #   MNC: ${MNC}
-    privileged: true
-    user: root
-    logging:
-      options:
-        max-size: "50m"
-    cap_add:
-      - all
-    networks:
-      srsRAN_open5GS_network:
-        ipv4_address: 172.22.0.13
-    command: ["tail", "-f", "/dev/null"]
