@@ -24,6 +24,7 @@ docker compose down -v
 
 Start containers (Terminal 1):
 ```shell
+cd ue/
 docker compose up -d
 ```
 
@@ -45,7 +46,7 @@ Connect the Quectel (Terminal 2):
 ```shell
 docker exec -it quectel_modem bash
 cd quectel-CM/
-sudo ./quectel-CM -s internet
+./quectel-CM -s internet
 ```
 
 See metric report in real time (Terminal 1):
