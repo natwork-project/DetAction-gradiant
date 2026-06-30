@@ -15,14 +15,12 @@ def parse_qeng(line):
     rsrq = parse_int_safe(parts[13]) if len(parts) > 13 else None
     sinr = parse_int_safe(parts[14]) if len(parts) > 14 else None
 
-    tx_power = parse_int_safe(parts[15]) if len(parts) > 15 else None
 
     metrics = {
         "timestamp": datetime.now().isoformat(),
         "RSRP": rsrp,
         "RSRQ": rsrq,
         "SINR": sinr,
-        "TX_POWER": tx_power
     }
 
     if rsrp is None or rsrq is None or sinr is None:
@@ -46,14 +44,12 @@ def main():
                 metrics = parse_qeng(line)
 
                 if metrics:
-                    tx = metrics["TX_POWER"]
 
                     print(
                         f"{metrics['timestamp']} | "
                         f"RSRP: {metrics['RSRP']} dBm | "
                         f"RSRQ: {metrics['RSRQ']} dB | "
                         f"SINR: {metrics['SINR']} dB | "
-                        f"TX: {tx if tx is not None else 'N/A'} dBm"
                     )
                 else:
                     print(f"{datetime.now().isoformat()} | Data not available")

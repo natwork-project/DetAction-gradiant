@@ -88,7 +88,7 @@ blocks:
     color9: '"dark green"'
     comment: ''
     ctrlpanel: 'False'
-    fc: '0'
+    fc: center_freq
     fftsize: '2048'
     freqhalf: 'True'
     grid: 'False'
@@ -129,7 +129,7 @@ blocks:
     width8: '1'
     width9: '1'
     wintype: window.WIN_BLACKMAN_hARRIS
-    ymax: '10'
+    ymax: '5'
     ymin: '-140'
   states:
     bus_sink: false
@@ -166,13 +166,13 @@ blocks:
     color8: '0'
     color9: '0'
     comment: ''
-    fc: '0'
+    fc: center_freq
     fftsize: '2048'
     freqhalf: 'True'
     grid: 'False'
     gui_hint: ''
-    int_max: '10'
-    int_min: '-140'
+    int_max: '5'
+    int_min: '-150'
     label1: ''
     label10: ''
     label2: ''
@@ -376,7 +376,7 @@ blocks:
     dc_offs_enb9: default
     dev_addr: type=b200
     dev_args: ''
-    gain0: '60'
+    gain0: '65'
     gain1: '0'
     gain10: '0'
     gain11: '0'
@@ -618,7 +618,7 @@ blocks:
     start_time: '-1.0'
     stream_args: ''
     stream_chans: '[]'
-    sync: sync
+    sync: pc_clock_next_pps
     time_source0: ''
     time_source1: ''
     time_source2: ''
