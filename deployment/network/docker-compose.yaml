@@ -162,3 +162,15 @@ services:
     networks:
       ocudo_open5GS_network:
         ipv4_address: 172.22.0.11
+
+  iperf:
+    image: nicolaka/netshoot
+    container_name: netdebug
+    network_mode: "service:upf"
+    depends_on:
+      - upf
+    tty: true
+    stdin_open: true
+
+
+
