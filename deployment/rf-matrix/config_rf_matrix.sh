@@ -6,8 +6,8 @@ MATRIX_IP=10.100.0.252
 TELNET_PORT=3001
  
 # # Attenuators configuration (min 0 dB; max 95 dB)
-att1=95     # UE --> Sniffer
-att2=95
+att1=5    # UE --> Sniffer
+att2=5    # UE --> gNB
 att3=95
 att4=95
 att5=95
@@ -33,5 +33,4 @@ SA 7 ${att7}
 RA 7
 SA 8 ${att8}
 RA 8
- 
 EOF
