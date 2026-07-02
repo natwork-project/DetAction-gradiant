@@ -33,5 +33,4 @@ SA 7 ${att7}
 RA 7
 SA 8 ${att8}
 RA 8
- 
 EOF

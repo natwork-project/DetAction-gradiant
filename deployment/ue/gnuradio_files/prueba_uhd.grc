@@ -172,7 +172,7 @@ blocks:
     grid: 'False'
     gui_hint: ''
     int_max: '5'
-    int_min: '-150'
+    int_min: '-140'
     label1: ''
     label10: ''
     label2: ''
