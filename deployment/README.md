@@ -1,5 +1,12 @@
 # Deployment of DetAction network
 
+## RF Matrix configuration
+Configure attenuations:
+```shell
+cd rf-matrix/
+./config_rf_matrix.sh
+```
+
 ## Network deployment (ALEX)
 
 Start containers (Terminal 1):

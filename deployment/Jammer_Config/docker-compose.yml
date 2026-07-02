@@ -1,0 +1,6 @@
+services:
+  jammer:
+    build: .
+    env_file: config.env
+    privileged: true
+    restart: "no"
