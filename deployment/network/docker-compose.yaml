@@ -151,8 +151,12 @@ services:
   upf:
     container_name: upf
     image: openverso/open5gs:2.4.9
+    environment:
+      - IPV4_TUN_SUBNET=10.45.0.0/16
+      - IPV4_TUN_ADDR=10.45.0.1/16
     volumes:
       - ./core5g/config/upf.yaml:/opt/open5gs/etc/open5gs/upf.yaml
+      - ./core5g/config/entrypoint.sh:/entrypoint.sh
     command:
       - open5gs-upfd
     cap_add:
