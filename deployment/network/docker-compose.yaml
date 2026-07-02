@@ -165,7 +165,7 @@ services:
 
   iperf:
     image: nicolaka/netshoot
-    container_name: netdebug
+    container_name: iperf
     network_mode: "service:upf"
     depends_on:
       - upf
