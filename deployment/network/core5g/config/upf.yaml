@@ -1,0 +1,17 @@
+### For reference, see `/opt/open5gs/etc/orig/open5gs/`
+upf: # sale a internet, tiene que tener una ip con la que pueda salir a internet
+  pfcp: # protocolo para la comunicación entre el SMF y el UPF
+    - addr: 172.22.0.11
+  gtpu: # protocolo para la transmisión de datos de usuario encapsulados en GTP a través de UPF 
+    - addr: 172.22.0.11
+  subnet:
+    - addr: 10.45.0.1/24 # rango de direcciones IP que la SMF puede utilizar para asignar a los dispositivos móviles
+      dnn: internet 
+  metrics:
+    - addr: 0.0.0.0
+      port: 9090
+    #- addr: cafe::1/64
+smf:
+parameter:
+max:
+pool:

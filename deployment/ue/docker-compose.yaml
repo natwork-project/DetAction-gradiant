@@ -1,0 +1,39 @@
+
+services:
+  quectel:
+    build:
+      context: .
+      dockerfile: Dockerfile.quectel
+    container_name: quectel_modem
+    # To access hardware
+    privileged: true
+    # Same network as host
+    network_mode: host
+    # Quectel device
+    devices:
+      - "/dev/ttyUSB3:/dev/ttyUSB3"
+      - "/dev/cdc-wdm0:/dev/cdc-wdm0"
+    stdin_open: true
+    tty: true
+    volumes:
+      - .:/app
+    restart: unless-stopped
+
+  usrp_gnuradio:
+    build:
+      context: .
+      dockerfile: Dockerfile.usrp.gnu
+    container_name: usrp_gnuradio_web
+    privileged: true
+    devices:
+      - "/dev/bus/usb:/dev/bus/usb"
+    ipc: host
+    ports:
+      - "6080:6080"
+    volumes:
+      - .:/root/app
+      - ./gnuradio_files:/gnuradio_files
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+
