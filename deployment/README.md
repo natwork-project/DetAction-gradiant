@@ -56,6 +56,11 @@ cd quectel-CM/
 ./quectel-CM -s internet
 ```
 
+To generate UL traffic
+```shell
+iperf3 -c 10.45.0.1 -u -b 20M -t 60
+```
+
 See metric report in real time (Terminal 1):
 ```shell
 poetry run python periodic_signal_quality5g.py
