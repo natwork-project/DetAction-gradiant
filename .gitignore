@@ -149,3 +149,4 @@ docs/*
 
 #Data
 data/
+*.cfile

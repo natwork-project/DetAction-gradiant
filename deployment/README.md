@@ -52,8 +52,7 @@ poetry run python at_testbed_77.py
 Connect the Quectel (Terminal 2):
 ```shell
 docker exec -it quectel_modem bash
-cd quectel-CM/
-./quectel-CM -s internet
+./start_quectel.sh
 ```
 
 See metric report in real time (Terminal 1):

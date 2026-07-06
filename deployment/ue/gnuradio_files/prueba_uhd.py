@@ -24,6 +24,7 @@ from PyQt5 import Qt
 from gnuradio import qtgui
 from gnuradio.filter import firdes
 import sip
+from gnuradio import blocks
 from gnuradio import gr
 from gnuradio.fft import window
 import sys
@@ -74,12 +75,25 @@ class prueba_uhd(gr.top_block, Qt.QWidget):
         ##################################################
         # Variables
         ##################################################
+        self.save_file = save_file = 0
         self.samp_rate = samp_rate = 20e6
         self.center_freq = center_freq = 3.9e9
 
         ##################################################
         # Blocks
         ##################################################
+        if int == bool:
+        	self._save_file_choices = {'Pressed': bool(1), 'Released': bool(0)}
+        elif int == str:
+        	self._save_file_choices = {'Pressed': "1".replace("'",""), 'Released': "0".replace("'","")}
+        else:
+        	self._save_file_choices = {'Pressed': 1, 'Released': 0}
+
+        _save_file_toggle_button = qtgui.ToggleButton(self.set_save_file, 'save_file', self._save_file_choices, False,"'value'".replace("'",""))
+        _save_file_toggle_button.setColors("default","default","red","default")
+        self.save_file = _save_file_toggle_button
+
+        self.top_layout.addWidget(_save_file_toggle_button)
         self.uhd_usrp_source_0 = uhd.usrp_source(
             ",".join(('type=b200', '')),
             uhd.stream_args(
@@ -178,11 +192,19 @@ class prueba_uhd(gr.top_block, Qt.QWidget):
 
         self._qtgui_freq_sink_x_0_win = sip.wrapinstance(self.qtgui_freq_sink_x_0.qwidget(), Qt.QWidget)
         self.top_layout.addWidget(self._qtgui_freq_sink_x_0_win)
+        self.blocks_selector_0 = blocks.selector(gr.sizeof_gr_complex*1,0,save_file)
+        self.blocks_selector_0.set_enabled(True)
+        self.blocks_null_sink_0 = blocks.null_sink(gr.sizeof_gr_complex*1)
+        self.blocks_file_sink_0 = blocks.file_sink(gr.sizeof_gr_complex*1, '/root/app/gnuradio_files/iq_samples/capt5s.cfile', False)
+        self.blocks_file_sink_0.set_unbuffered(False)
 
 
         ##################################################
         # Connections
         ##################################################
+        self.connect((self.blocks_selector_0, 1), (self.blocks_file_sink_0, 0))
+        self.connect((self.blocks_selector_0, 0), (self.blocks_null_sink_0, 0))
+        self.connect((self.uhd_usrp_source_0, 0), (self.blocks_selector_0, 0))
         self.connect((self.uhd_usrp_source_0, 0), (self.qtgui_freq_sink_x_0, 0))
         self.connect((self.uhd_usrp_source_0, 0), (self.qtgui_waterfall_sink_x_0, 0))
 
@@ -194,6 +216,13 @@ class prueba_uhd(gr.top_block, Qt.QWidget):
         self.wait()
 
         event.accept()
+
+    def get_save_file(self):
+        return self.save_file
+
+    def set_save_file(self, save_file):
+        self.save_file = save_file
+        self.blocks_selector_0.set_output_index(self.save_file)
 
     def get_samp_rate(self):
         return self.samp_rate
