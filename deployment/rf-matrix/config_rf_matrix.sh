@@ -6,10 +6,10 @@ MATRIX_IP=10.100.0.252
 TELNET_PORT=3001
  
 # # Attenuators configuration (min 0 dB; max 95 dB)
-att1=5    # UE --> Sniffer (OUT1)
-att2=5    # UE --> gNB (OUT2)
-att3=10   # Jammer --> gNB (OUT1)
-att4=95
+att1=40    # UE --> Sniffer (OUT1)
+att2=40    # UE --> gNB (OUT2)
+att3=10   # Jammer --> sniffer (OUT1)
+att4=10   # Jammer --> gNB (OUT2)
 att5=95
 att6=95
 att7=95
