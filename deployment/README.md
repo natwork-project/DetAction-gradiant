@@ -55,7 +55,7 @@ docker exec -it quectel_modem bash
 ./start_quectel.sh
 ```
 
-To generate UL traffic
+To generate UL traffic (Terminal 1)
 ```shell
 iperf3 -c 10.45.0.1 -u -b 20M -t 60
 ```
