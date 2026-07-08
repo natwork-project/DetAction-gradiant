@@ -195,7 +195,7 @@ class prueba_uhd(gr.top_block, Qt.QWidget):
         self.blocks_selector_0 = blocks.selector(gr.sizeof_gr_complex*1,0,save_file)
         self.blocks_selector_0.set_enabled(True)
         self.blocks_null_sink_0 = blocks.null_sink(gr.sizeof_gr_complex*1)
-        self.blocks_file_sink_0 = blocks.file_sink(gr.sizeof_gr_complex*1, '/root/app/gnuradio_files/iq_samples/capt5s.cfile', False)
+        self.blocks_file_sink_0 = blocks.file_sink(gr.sizeof_gr_complex*1, '/root/app/gnuradio_files/iq_samples/capt_iq.cfile', False)
         self.blocks_file_sink_0.set_unbuffered(False)
 
 

@@ -87,7 +87,7 @@ blocks:
     alias: ''
     append: 'False'
     comment: ''
-    file: /root/app/gnuradio_files/iq_samples/capt5s.cfile
+    file: /root/app/gnuradio_files/iq_samples/capt_iq.cfile
     type: complex
     unbuffered: 'False'
     vlen: '1'
