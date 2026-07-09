@@ -114,7 +114,7 @@ class prueba_uhd(gr.top_block, Qt.QWidget):
 
         self.uhd_usrp_source_0.set_center_freq(center_freq, 0)
         self.uhd_usrp_source_0.set_antenna("RX2", 0)
-        self.uhd_usrp_source_0.set_gain(65, 0)
+        self.uhd_usrp_source_0.set_gain(50, 0)
         self.qtgui_waterfall_sink_x_0 = qtgui.waterfall_sink_c(
             2048, #size
             window.WIN_BLACKMAN_hARRIS, #wintype

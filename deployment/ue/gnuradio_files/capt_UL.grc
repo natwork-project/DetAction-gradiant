@@ -457,7 +457,7 @@ blocks:
     dc_offs_enb9: default
     dev_addr: type=b200
     dev_args: ''
-    gain0: '65'
+    gain0: '50'
     gain1: '0'
     gain10: '0'
     gain11: '0'
