@@ -12,6 +12,11 @@ model_params:
   dropout: 0.3
 use_conv_head: false #solo poner a true para pruebas con la DPU, cambia la última capa
 
+#Fine-tuning (opcional): partir de un checkpoint ya entrenado en vez de desde cero.
+#Deja finetune_from vacío para entrenar desde cero (comportamiento por defecto).
+finetune_from: "" #ruta relativa a PROJECT_ROOT, ej. "NATWORK/scripts/results/best_model_prev.pth"
+freeze_backbone: false #si true, solo se re-entrenan conv4/bn4 + la cabeza de salida
+
 #STFT and preprocessing fields:
 sample_rate: 34_560_000    # o 69_120_000 para SCS=30k
 nfft: 1572864

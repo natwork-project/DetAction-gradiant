@@ -192,6 +192,29 @@ def run():
             use_conv_head=config["use_conv_head"]
         ).to(device)
 
+        # Fine-tuning opcional: partir de un checkpoint ya entrenado en vez de desde cero
+        finetune_from = config.get("finetune_from")
+        freeze_backbone = bool(config.get("freeze_backbone", False))
+        mlflow.log_param("finetune_from", finetune_from or "")
+        mlflow.log_param("freeze_backbone", freeze_backbone)
+        if finetune_from:
+            ckpt_path = project_path(finetune_from)
+            print(f"🔄 Fine-tuning: cargando pesos desde {ckpt_path}")
+            state = torch.load(ckpt_path, map_location=device)
+            model.load_state_dict(state, strict=False)
+
+            if freeze_backbone:
+                # Solo se re-entrenan las últimas capas (conv4/bn4 + la cabeza de salida);
+                # conv1-conv3/bn1-bn3 quedan congeladas para no perder lo ya aprendido.
+                trainable_prefixes = ("conv4", "bn4", "dense1_finetuned", "conv5", "gap")
+                for name, param in model.named_parameters():
+                    param.requires_grad = name.startswith(trainable_prefixes)
+                n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+                n_total = sum(p.numel() for p in model.parameters())
+                print(f"🧊 Backbone congelado: {n_trainable}/{n_total} parámetros entrenables")
+        else:
+            print("\n🆕 Entrenando modelo desde cero")
+
         # Cargar datasets preprocesados y obtener pesos para la loss
         train_dataset = SignalDatasetFFT(f"{data_path}/train_dataset_step_{step}.pkl")
         class_weights = get_class_weights(train_dataset, device)
@@ -212,7 +235,8 @@ def run():
 
         # Optimizador, pérdida y scheduler
         #optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate, momentum=0.9)
-        optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=1e-4)
+        trainable_params = [p for p in model.parameters() if p.requires_grad]
+        optimizer = torch.optim.Adam(trainable_params, lr=learning_rate, weight_decay=1e-4)
         loss_fn = torch.nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.1)
         scheduler = ReduceLROnPlateau(optimizer, mode='max', factor=0.5, patience=5)
 
