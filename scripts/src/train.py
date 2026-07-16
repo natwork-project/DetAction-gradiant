@@ -212,6 +212,27 @@ def run():
                 n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
                 n_total = sum(p.numel() for p in model.parameters())
                 print(f"🧊 Backbone congelado: {n_trainable}/{n_total} parámetros entrenables")
+
+                # requires_grad=False congela los PESOS de bn1-bn3, pero no sus estadísticas
+                # (running_mean/running_var): en modo train() BatchNorm sigue normalizando con
+                # las stats del batch actual y actualizando el running average, aunque el peso
+                # no reciba gradiente. Eso descalibra las conv congeladas frente a lo que veían
+                # en eval(). Forzamos esas BN a eval() cada vez que se llame a model.train()
+                # (train_one_epoch() lo hace en cada época).
+                frozen_bn_modules = [
+                    m for name, m in model.named_modules()
+                    if isinstance(m, torch.nn.BatchNorm2d) and not name.startswith("bn4")
+                ]
+                base_train = model.train
+
+                def train_with_frozen_bn(mode: bool = True):
+                    base_train(mode)
+                    if mode:
+                        for m in frozen_bn_modules:
+                            m.eval()
+                    return model
+
+                model.train = train_with_frozen_bn
         else:
             print("\n🆕 Entrenando modelo desde cero")
 
