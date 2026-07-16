@@ -261,6 +261,17 @@ def run():
         loss_fn = torch.nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.1)
         scheduler = ReduceLROnPlateau(optimizer, mode='max', factor=0.5, patience=5)
 
+        # DEBUG temporal: evaluar el checkpoint cargado ANTES de entrenar nada, para
+        # aislar si el AUC ya es malo de partida (problema de datos/normalizacion) o
+        # si se degrada durante el fine-tuning (problema de mecanica de entrenamiento).
+        if finetune_from:
+            _, base_acc, base_f1, base_recall, base_prec, base_cm, _, _, base_auc, _, _ = validate_model(
+                model, val_loader, loss_fn, device, threshold
+            )
+            print(f"\n🧪 BASELINE (checkpoint sin entrenar) -> AUC: {base_auc:.4f}, "
+                  f"Accuracy: {base_acc:.4f}, F1: {base_f1:.4f}")
+            print(f"Matriz de Confusión baseline:\n{base_cm}\n")
+
         #Para seleccionar el threshold:
         best_thr   = 0.5    # arranque
        
