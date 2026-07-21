@@ -426,6 +426,10 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
     print("Enumeración de las clases: " + str(label_to_id))
     fragment_count_train = {label: 0 for label in class_labels}
     fragment_count_val = {label: 0 for label in class_labels}
+    # Trazabilidad de la DIVERSIDAD de señales, no solo del nº de fragmentos: 150k fragmentos
+    # que salen de 45 grabaciones tienen un tamaño muestral efectivo de 45, y el split
+    # train/val es por señal. Sin esto no se distingue un corpus amplio de uno memorizable.
+    signal_stats = {label: {"disponibles": 0, "pedidas": 0, "train": 0, "val": 0} for label in class_labels}
 
     #Bucle principal de la generación del dataset
     for label in class_labels:
@@ -438,6 +442,17 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
         train_len = int(len(selected) * train_split)
         train_ids = selected[:train_len]
         val_ids = selected[train_len:]
+
+        signal_stats[label].update(
+            disponibles=len(entries), pedidas=n_per_class,
+            train=len(train_ids), val=len(val_ids),
+        )
+        if n_per_class < len(entries):
+            print(f"⚠️  Usando {n_per_class}/{len(entries)} señales de '{label}': se descarta "
+                  f"{100.0*(1-n_per_class/len(entries)):.0f}% del corpus disponible")
+        if len(val_ids) < 5:
+            print(f"⚠️  Solo {len(val_ids)} señales de '{label}' en validación: las métricas "
+                  f"sobre tan pocas grabaciones no son representativas")
 
         for subset, target_set in [(train_ids, train_set), (val_ids, val_set)]:
             for sig in subset:
@@ -489,18 +504,27 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                         print(f"⚠️ Señal con valores no finitos tras normalización: {sig_id}")
                         continue
 
-                    #Obtener recorte del BW
-                    bw_hz = None
-                    if 0.0 < central_fraction < 1.0:
-                        bw_hz = float(central_fraction) * float(fs)  # conserva el ancho en Hz, independiente del resample
-                    
+                    # Obtener recorte del BW.
+                    # El ancho ocupado se mide sobre el rate ORIGINAL de la señal: el resampleo
+                    # cambia fs pero no mueve las frecuencias absolutas, así que una señal que
+                    # ocupaba cf*sig_rate Hz sigue ocupando lo mismo tras remuestrear.
+                    #
+                    # Antes se usaba `cf * fs` (fs = sample_rate de config) y solo si cf < 1.0.
+                    # Eso dejaba sin recortar todas las señales con cf == 1.0: las 428 capturas
+                    # del corpus a sig_rate=20 MHz llenan su propia banda (cf=1.0), pero al
+                    # remuestrear a 34.56 MHz solo ocupan 111 de los 192 PRB de la ventana. Los
+                    # 81 restantes (42%) entraban en el dataset como fragmentos de puro ruido,
+                    # etiquetados como 5G o jamming según de qué señal vinieran -> supervisión
+                    # contradictoria sobre casi la mitad del corpus.
+                    bw_hz = float(central_fraction) * float(sig_rate)
+
                     # Predefine variables de PRB por si no hay recorte (para las de 5G)
                     total_prbs = nfft // fragN
                     n_prb_max = nfft // fragN          # número de PRBs que caben en una ventana completa
                     n_prb_use = n_prb_max              # por defecto, usamos toda la banda si no recortamos
 
                     # Cap a lo que cabe en esta STFT y a múltiplo de PRB
-                    if bw_hz is not None:
+                    if bw_hz and bw_hz > 0:
                         # nº de PRBs solicitados según metadatos
                         n_prb_req = int(round(bw_hz / bw_prb))
                         # limita
@@ -511,8 +535,9 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                     # DEBUG: log del recorte a nivel señal/label
                     if config.get("NAT_DEBUG_RECORTE", False):
                         print(f"[RECORTE] label={label} id={sig_id} cf={central_fraction:.2f} "
+                            f"sig_rate={sig_rate/1e6:.2f}MHz -> ocupa {bw_hz/1e6:.2f}MHz "
                             f"-> n_prb_use={n_prb_use}/{total_prbs} "
-                            f"(esperado ~{int(round(total_prbs*central_fraction))})")
+                            f"({100.0*n_prb_use/total_prbs:.0f}% de la ventana)")
 
                     # Espectrograma de fragmentos (solo los 3 primeros como ejemplo, se controla más abajo con "plotted")
                     if config.get("generate_spectrograms", False):
@@ -587,16 +612,44 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
         pickle.dump(val_set, f)
 
     print(f"✅ Guardados {len(train_set)} fragmentos de entrenamiento y {len(val_set)} de validación en '{output_path}'")
-    print("\n📊 Resumen de fragmentos por clase:")
+
+    print("\n📊 Resumen del dataset")
+    print(f"{'clase':<10} {'disp':>6} {'usadas':>7} {'sig_tr':>7} {'sig_val':>8} "
+          f"{'frag_tr':>9} {'frag_val':>9} {'frag/sig':>9}")
     for label in class_labels:
-        print(f"  🟢 {label} - Train: {fragment_count_train[label]} fragmentos, Val: {fragment_count_val[label]} fragmentos")
+        s = signal_stats[label]
+        n_sig = s["train"] + s["val"]
+        f_tot = fragment_count_train[label] + fragment_count_val[label]
+        print(f"{label:<10} {s['disponibles']:>6} {min(s['pedidas'], s['disponibles']):>7} "
+              f"{s['train']:>7} {s['val']:>8} {fragment_count_train[label]:>9} "
+              f"{fragment_count_val[label]:>9} {(f_tot/n_sig if n_sig else 0):>9.0f}")
+
+    # Fracción de fragmentos sin energía apreciable. Si es alta, se está clasificando banda
+    # de guarda: fragmentos casi idénticos con etiquetas opuestas según su señal de origen.
+    print("\n🔎 Fragmentos vacíos (banda sin señal)")
+    for name, dataset in (("train", train_set), ("val", val_set)):
+        for label in class_labels:
+            lid = label_to_id[label]
+            mags = [float(np.sqrt(it["signal"][0]**2 + it["signal"][1]**2).mean())
+                    for it in dataset if it["label"] == lid]
+            if not mags:
+                continue
+            frac = 100.0 * np.mean(np.array(mags) < 1e-3)
+            flag = "  ⚠️ revisar recorte de banda" if frac > 15.0 else ""
+            print(f"  {name:<6} {label:<10} {frac:5.1f}% con magnitud < 1e-3{flag}")
 
 
 
 if __name__ == "__main__":
-    config = load_config("NATWORK/scripts/src/utils/config/config.yaml") 
+    # Ruta de config por argumento, para poder generar el dataset del laboratorio
+    # (config_lab.yaml) sin tocar la de producción.
+    config_rel = sys.argv[1] if len(sys.argv) > 1 else "NATWORK/scripts/src/utils/config/config.yaml"
+    print(f"⚙️  Config: {config_rel}")
+    config = load_config(config_rel)
     step = config["step"]
-    log_path = os.path.join(project_path(config["results_path"]), f"generate_dataset_step_{step}.log")
+    tag = os.path.splitext(os.path.basename(config_rel))[0]
+    log_path = os.path.join(project_path(config["results_path"]),
+                            f"generate_dataset_step_{step}_{tag}.log")
     print(f"\n Archivo de log guardado en: {log_path}")
     start_time = time.time()
     with open(log_path, "w") as f:

@@ -1,0 +1,85 @@
+#Model fields:
+device: "cuda"
+n_classes: 2
+batch_size: 128
+epochs: 150
+learning_rate: 0.001
+threshold: 0.7
+model_params:
+  kernels: [3, 3, 3, 3]
+  stride: [2, 2, 2, 2]
+  channels: [8, 16, 32, 64]
+  dropout: 0.3
+use_conv_head: false #solo poner a true para pruebas con la DPU, cambia la última capa
+
+#Fine-tuning (opcional): partir de un checkpoint ya entrenado en vez de desde cero.
+#Deja finetune_from vacío para entrenar desde cero (comportamiento por defecto).
+finetune_from: "" #ruta relativa a PROJECT_ROOT, ej. "NATWORK/scripts/results/best_model_prev.pth"
+freeze_backbone: false #si true, solo se re-entrenan conv4/bn4 + la cabeza de salida
+
+#STFT and preprocessing fields:
+# ⚠️ Parámetros de la CELDA DEL LABORATORIO (banda n77, SCS=30 kHz), no del corpus de MongoDB.
+# La celda del testbed (deployment/network/gnb_config.yaml) es: band 77, dl_arfcn 660000
+# (= 3.9 GHz), channel_bandwidth 20 MHz, common_scs 30 kHz. Un PRB son 12*30k = 360 kHz,
+# el DOBLE que en el corpus original (SCS=15k -> 180 kHz).
+#
+# Con estos tres valores: df = 23.04e6/524288 = 43.945 Hz -> 360e3/43.945 = 8192.0 bins/PRB
+# exacto, y nfft es potencia de 2. A fs=20 Msps (el rate del capt_UL.grc) NO existe ningún
+# nfft entero que dé 8192 bins/PRB, por eso se remuestrea a 23.04 Msps (= el srate del gNB):
+# resample_full_signal() lo hace solo, ratio exacto 144/125.
+sample_rate: 23_040_000    # remuestreo automático desde los 20 Msps de la captura
+nfft: 524288               # 8192.0000 bins/PRB exacto con scs_hz=30000
+hop: 524288                # sin solape en t (hop = nfft//2 para solape del 50% en la STFT)
+scs_hz: 30000              # SCS real de la celda del testbed (NO 15000)
+fragment_size: 8192        # 1 PRB = 8192 bins (sin tocar: el modelo espera esta entrada)
+# Banda REALMENTE ocupada, no el ancho nominal del canal. Una celda de 20 MHz con SCS=30 kHz
+# transmite 51 PRB (3GPP TS 38.101-1, tabla 5.3.2-1) = 18.36 MHz; los 1.64 MHz restantes son
+# banda de guarda vacía. Declarar 20e6 metería 5 PRB de puro ruido en la clasificación.
+occupied_bw_hz: 18_360_000 # 51 PRB exactos de los 64 de la ventana
+step: 1.0                  # solape en frecuencia ( entre 0 y 1, > número indica menos solape, p.ej: 0.7 indica un 30% de solape)
+# Corpus COMPLETO. El modelo de referencia (run eac988c7, AUC 0.9675) se entrenó con 15 y 30
+# señales: 151k fragmentos, pero salidos de solo 45 grabaciones y con ~9 en validación. Con esa
+# diversidad el modelo puede memorizar capturas concretas y seguir dando buen AUC en su propio
+# val, que es justo lo que no se traslada al laboratorio.
+num_signals_per_class_by_label:
+  "5G": 156 #156 máximo
+  "jamming": 301 #301 máximo
+filter_by_comment: false #filtro para coger sólo las que tienen jamming+5G, porque en la BDD estaban separadas con comentarios
+#norm_signal : false
+norm_fragments: true #normalizar en media y varianza los fragmentos obtenidos
+
+is_complex: true
+
+#Channel config for action phase
+channel:
+  carrier_fc_hz: 3.9e9              # banda n77, dl_arfcn 660000 del gnb_config.yaml del testbed
+  prb_bandwidth_hz: 180e3           # con 50 PRBs, 50*180e3 = 9e6
+  noise_figure_db: 9.0
+  tx_power_dbm: 0                   # total banda, 1 W = 30dbm, 1mW = 0dbm
+  pathloss_model: "friis"           # "friis" | "umi_los"
+  shadowing_std_db: 8.0
+  shadowing_corr_len_m: 20.0
+  fading_kind: "tdl"               # "none" | "rician_flat" | "tdl"
+  K_dB: 6.0                         # relación entre componente LOS y NLOS; 0 => Rayleigh selectivo; >0 => Rician selectivo
+  tau_rms_ns: 300.0                 # ↑ => más selectividad (B_c ≈ 1/(5*tau_rms)), 300ns => Bc ≈ 0.7MHz => 4 PRBs de 180kHz
+  per_prb_jitter_std_db: 1.5        # no se usa en "tdl" ni "rician_flat", solo para versión más básica
+  snr_clip_db: [-10.0, 40.0]
+  rng_seed: 42
+
+
+# Rutas parametrizadas
+# Rutas SEPARADAS de las de producción: los .pkl y el mean_var se nombran por `step`, y ambas
+# configs usan step=1.0. Sin esto, generar el dataset del laboratorio sobrescribiría
+# train_dataset_step_1.0.pkl y mean_var_step_1.0.json del corpus original.
+data_path: "NATWORK/data_lab"
+results_path: "NATWORK/scripts/results_lab"
+images_path: "NATWORK/Images/lab"
+
+#Debug:
+generate_spectrograms: false
+print_core_comments: false
+debug_fft: true
+NAT_DEBUG_BW_RATIO: true
+NAT_DEBUG_RECORTE: true
+
+

@@ -53,6 +53,7 @@ class PRBInferencer:
         aggregate: Literal["mean", "max", "kofn"] = "max",
         kofn_k: int = 1,
         use_amp: bool = True,
+        occupied_bw_hz: Optional[float] = None,
     ):
         # --- Config general ---
         self.config = load_config(config_path)
@@ -78,6 +79,32 @@ class PRBInferencer:
             raise ValueError(
                 f"[CONFIG] bins/PRB={bins_per_prb:.6f} != fragment_size={self.fragN}. "
                 f"Ajusta fs/nfft/scs_hz."
+            )
+
+        # --- Banda ocupada por la señal ---
+        # Sin esto se clasifica la ventana STFT completa (fs entero), incluida la banda
+        # de guarda que no contiene señal: a fs=34.56 MHz con una captura de 20 MHz eso
+        # son 81 de 192 PRB (42%) de puro ruido, que luego contaminan la agregación.
+        # Si se declara, se recorta centrado a un nº entero de PRB.
+        if occupied_bw_hz is None:
+            occupied_bw_hz = self.config.get("occupied_bw_hz")
+        self.occupied_bw_hz = float(occupied_bw_hz) if occupied_bw_hz else None
+
+        n_prb_window = self.nfft // self.fragN
+        if self.occupied_bw_hz:
+            n_prb_use = max(1, min(int(round(self.occupied_bw_hz / bw_prb)), n_prb_window))
+            # Se fuerza a múltiplo exacto de PRB, igual que prb_fragmenter_exact
+            self.occupied_bw_hz = n_prb_use * bw_prb
+            print(
+                f"[BW] Banda ocupada declarada: {self.occupied_bw_hz/1e6:.3f} MHz "
+                f"-> {n_prb_use}/{n_prb_window} PRB analizados "
+                f"({100.0*n_prb_use/n_prb_window:.0f}% de la ventana)"
+            )
+        else:
+            print(
+                f"[BW] Sin banda ocupada declarada: se analiza la ventana completa "
+                f"({n_prb_window} PRB, {self.fs/1e6:.3f} MHz). Si la captura ocupa menos, "
+                f"pasa --occupied-bw-hz para no clasificar banda vacía."
             )
 
         # --- Modelo ---
@@ -185,8 +212,8 @@ class PRBInferencer:
         prbs_per_window = []
         T = 0
 
-        # Nota: en inferencia no aplicamos recorte por BW (bw_hz=None) salvo que lo quieras parametrizar
-        bw_hz = None
+        # Recorte a la banda realmente ocupada (None = ventana completa, ver __init__)
+        bw_hz = self.occupied_bw_hz
 
         for seg, w in stft_windows(x, nfft=nfft, hop=hop):
             spec = spectrum_from_window(seg, w, nfft)
@@ -337,6 +364,10 @@ def main():
     parser.add_argument("--iq-path", required=True, help="Archivo de IQ (binario crudo)")
     parser.add_argument("--datatype", required=True, help="cf32|cf64|int16")
     parser.add_argument("--sr", type=float, required=True, help="Sample rate REAL de la captura (Hz)")
+    parser.add_argument("--occupied-bw-hz", type=float, default=None,
+                        help="Ancho de banda realmente ocupado por la señal (Hz). Recorta centrado "
+                             "a un nº entero de PRB para no clasificar banda de guarda vacía. "
+                             "Ej: 20e6 para una celda de 20 MHz. Si no, usa config.occupied_bw_hz")
     args = parser.parse_args()
 
     infer = PRBInferencer(
@@ -348,6 +379,7 @@ def main():
         aggregate=args.aggregate,
         kofn_k=args.kofn_k,
         use_amp=False,
+        occupied_bw_hz=args.occupied_bw_hz,
     )
 
     iq = _load_iq_file(project_path(args.iq_path), args.datatype)
