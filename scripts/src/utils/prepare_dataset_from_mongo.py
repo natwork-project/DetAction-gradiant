@@ -542,8 +542,24 @@ def prepare_fragment_dataset(config: dict, class_labels: List[str], train_split:
                     # Espectrograma de fragmentos (solo los 3 primeros como ejemplo, se controla más abajo con "plotted")
                     if config.get("generate_spectrograms", False):
                         plotted = 0
+
+                    # Límite de ventanas STFT por señal. Los fragmentos de una misma grabación son
+                    # muy redundantes entre sí, así que sin tope el dataset crece con el nº de
+                    # señales sin aportar diversidad proporcional: 457 señales sin límite son ~60 GB,
+                    # y el .pkl se carga entero en RAM al entrenar (SignalDatasetFFT).
+                    # Se eligen ventanas al azar, no las primeras: el arranque de una captura suele
+                    # ser silencio o transitorio.
+                    max_windows = config.get("max_windows_per_signal")
+                    n_windows_total = max(1, int(np.ceil(len(norm) / hop)))
+                    if max_windows and n_windows_total > int(max_windows):
+                        keep_windows = set(random.sample(range(n_windows_total), int(max_windows)))
+                    else:
+                        keep_windows = None
+
                     #STFT y descarte de fragmentos que caen fuera de la parte central
-                    for seg, w in stft_windows(norm, nfft=nfft, hop=hop):
+                    for w_idx, (seg, w) in enumerate(stft_windows(norm, nfft=nfft, hop=hop)):
+                        if keep_windows is not None and w_idx not in keep_windows:
+                            continue
                         spec = spectrum_from_window(seg, w, nfft)
 
                         # Recorte centrado opcional (si bw_hz es None, usa toda la banda)
@@ -648,8 +664,9 @@ if __name__ == "__main__":
     config = load_config(config_rel)
     step = config["step"]
     tag = os.path.splitext(os.path.basename(config_rel))[0]
-    log_path = os.path.join(project_path(config["results_path"]),
-                            f"generate_dataset_step_{step}_{tag}.log")
+    results_dir = project_path(config["results_path"])
+    os.makedirs(results_dir, exist_ok=True)  # config_lab usa results_lab/, que aún no existe
+    log_path = os.path.join(results_dir, f"generate_dataset_step_{step}_{tag}.log")
     print(f"\n Archivo de log guardado en: {log_path}")
     start_time = time.time()
     with open(log_path, "w") as f:

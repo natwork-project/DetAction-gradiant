@@ -44,6 +44,11 @@ step: 1.0                  # solape en frecuencia ( entre 0 y 1, > número indic
 num_signals_per_class_by_label:
   "5G": 156 #156 máximo
   "jamming": 301 #301 máximo
+# Tope de ventanas STFT por señal. Prioriza DIVERSIDAD de grabaciones sobre nº de fragmentos:
+# 457 señales sin tope son ~60 GB y el .pkl se carga entero en RAM al entrenar. Con 5 ventanas
+# salen ~128k fragmentos (~8 GB), tamaño parecido al dataset actual pero con 10x más señales.
+max_windows_per_signal: 5
+
 filter_by_comment: false #filtro para coger sólo las que tienen jamming+5G, porque en la BDD estaban separadas con comentarios
 #norm_signal : false
 norm_fragments: true #normalizar en media y varianza los fragmentos obtenidos
