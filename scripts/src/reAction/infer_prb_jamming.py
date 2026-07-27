@@ -70,6 +70,14 @@ class PRBInferencer:
         self.fragN = int(self.config["fragment_size"])
         self.step = float(self.config.get("step", 1.0))
         self.norm_fragments = bool(self.config.get("norm_fragments", False))
+        # Normalización por ventana: cada fragmento se divide por la raíz de la potencia
+        # mediana por PRB de su ventana STFT. DEBE coincidir con cómo se generó el dataset
+        # de entrenamiento (misma clave en la config): el modelo de config_lab_synth se
+        # entrena con potencias relativas a la ventana, y sin esta normalización en
+        # inferencia vería escalas que nunca vio al entrenar.
+        self.norm_window = bool(self.config.get("norm_window_relative", False))
+        if self.norm_window:
+            print("[NORM] Normalización por ventana activa (norm_window_relative=true)")
 
         # Comprobación bins/PRB = fragment_size
         df = self.fs / self.nfft
@@ -231,6 +239,15 @@ class PRBInferencer:
 
             # apilar -> (N_prb, 2, fragN)
             window_prbs = np.stack(frags, axis=0).astype(np.float32)
+
+            # Igual que el generador del dataset sintético: potencia relativa a la
+            # mediana de la ventana (robusta al jammer, que ocupa una minoría de PRBs)
+            if self.norm_window:
+                p_prb = np.mean(np.sum(window_prbs ** 2, axis=1), axis=1)  # (N_prb,)
+                med = float(np.median(p_prb))
+                if med > 0 and np.isfinite(med):
+                    window_prbs = window_prbs / np.float32(np.sqrt(med))
+
             prbs_per_window.append(window_prbs)
             T += 1
 

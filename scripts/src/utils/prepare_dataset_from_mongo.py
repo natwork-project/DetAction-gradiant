@@ -38,6 +38,7 @@ def save_json_stats(config, step, fragment_size, sample_rate, mean_r, std_r, mea
         "sample_rate": float(sample_rate),
         "norm_signal": bool(config.get("norm_signal", False)),
         "norm_fragments": bool(config.get("norm_fragments", False)),
+        "norm_window_relative": bool(config.get("norm_window_relative", False)),
         "mean_r": float(mean_r),
         "std_r": float(std_r),
         "mean_i": float(mean_i),

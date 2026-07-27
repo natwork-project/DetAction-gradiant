@@ -165,8 +165,25 @@ def synth_window(spec_x, cfg_grid, synth, rng, t0_samples):
     if Px_med <= 0 or not np.isfinite(Px_med):
         return []
 
+    # Normalización por ventana (norm_window_relative): divide cada fragmento por la raíz
+    # de la potencia mediana por PRB de SU ventana. La etiqueta se define como potencia
+    # relativa a la ventana, pero el modelo solo ve el fragmento aislado: sin esto, el
+    # criterio que define la etiqueta no es computable desde la entrada (AUC ~0.6 en la
+    # primera pasada de la etapa D; el detector trivial de potencia relativa daba 0.80).
+    # La mediana sobre la ventana COMPUESTA es robusta al jammer (ocupa <=16 de 51 PRBs)
+    # y es lo único disponible en inferencia, donde no existe la señal limpia.
+    def norm_win(frags):
+        if not cfg_grid.get("norm_window"):
+            return frags
+        med = float(np.median(frag_powers(frags)))
+        if med <= 0 or not np.isfinite(med):
+            return frags
+        g = np.float32(1.0 / np.sqrt(med))
+        return [(f * g).astype(np.float32) for f in frags]
+
     if rng.random() < float(synth["p_clean_window"]):
-        return [(f, 0, {"waveform": "", "jsr_db": None, "jam_prbs": None}) for f in frags_x]
+        return [(f, 0, {"waveform": "", "jsr_db": None, "jam_prbs": None})
+                for f in norm_win(frags_x)]
 
     # Bloque de PRBs a jammear y su posición en frecuencia dentro del recorte
     waveform = str(rng.choice(synth["waveforms"]))
@@ -201,16 +218,19 @@ def synth_window(spec_x, cfg_grid, synth, rng, t0_samples):
     th_clean = 10.0 ** (float(synth["th_clean_db"]) / 10.0)
     meta = {"waveform": waveform, "jsr_db": round(jsr_db, 2),
             "jam_prbs": (start_prb, n_jam)}
+    composites = norm_win([(frags_x[k] + np.float32(s) * frags_j[k]).astype(np.float32)
+                           for k in range(n_prb)])
     out = []
     for k in range(n_prb):
-        frag = (frags_x[k] + np.float32(s) * frags_j[k]).astype(np.float32)
+        # Etiqueta con las potencias SIN normalizar: el factor de ventana es común a
+        # todos los PRBs y no cambia el ratio
         ratio = (s ** 2) * Pj[k] / Px_med
         if ratio >= th_jam:
-            out.append((frag, 1, meta))
+            out.append((composites[k], 1, meta))
         elif ratio <= th_clean:
-            out.append((frag, 0, meta))
+            out.append((composites[k], 0, meta))
         else:
-            out.append((frag, None, meta))  # ambiguo: falda de filtro o jammer marginal
+            out.append((composites[k], None, meta))  # ambiguo: falda de filtro o jammer marginal
     return out
 
 
@@ -275,7 +295,9 @@ def prepare_synth_dataset(config, train_split=0.80):
                 n_prb_max = nfft // fragN
                 n_prb_use = max(1, min(int(round(bw_hz / bw_prb)), n_prb_max))
                 bw_hz = n_prb_use * bw_prb
-                cfg_grid = {"fs": fs, "nfft": nfft, "scs": scs, "fragN": fragN, "bw_hz": bw_hz}
+                cfg_grid = {"fs": fs, "nfft": nfft, "scs": scs, "fragN": fragN,
+                            "bw_hz": bw_hz,
+                            "norm_window": bool(config.get("norm_window_relative", False))}
                 print(f"🧾 {name} id={sig_id} rate={sig['sig_rate'] / 1e6:.1f}M "
                       f"-> {n_prb_use}/{n_prb_max} PRBs útiles")
 

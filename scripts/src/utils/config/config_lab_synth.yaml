@@ -49,6 +49,13 @@ max_windows_per_signal: 8
 filter_by_comment: false
 norm_fragments: true
 is_complex: true
+# Divide cada fragmento por la raíz de la potencia mediana por PRB de su ventana STFT,
+# tanto al generar el dataset como en inferencia (infer_prb_jamming.py lee esta misma
+# clave). Motivo: la etiqueta se define por potencia RELATIVA a la ventana, pero el
+# modelo ve el fragmento aislado; sin esto el criterio de la etiqueta no es computable
+# desde la entrada. Medido en la etapa D: CNN en AUC ~0.6 (= detector de potencia
+# absoluta, 0.67) mientras el detector de potencia relativa daba 0.80 global.
+norm_window_relative: true
 
 # Parámetros del jamming sintético (etapa C)
 synth_jam:
