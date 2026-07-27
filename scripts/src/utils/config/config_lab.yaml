@@ -37,13 +37,19 @@ fragment_size: 8192        # 1 PRB = 8192 bins (sin tocar: el modelo espera esta
 # banda de guarda vacía. Declarar 20e6 metería 5 PRB de puro ruido en la clasificación.
 occupied_bw_hz: 18_360_000 # 51 PRB exactos de los 64 de la ventana
 step: 1.0                  # solape en frecuencia ( entre 0 y 1, > número indica menos solape, p.ej: 0.7 indica un 30% de solape)
-# Corpus COMPLETO. El modelo de referencia (run eac988c7, AUC 0.9675) se entrenó con 15 y 30
-# señales: 151k fragmentos, pero salidos de solo 45 grabaciones y con ~9 en validación. Con esa
-# diversidad el modelo puede memorizar capturas concretas y seguir dando buen AUC en su propio
-# val, que es justo lo que no se traslada al laboratorio.
+# El corpus tiene 456 anotaciones "5G", pero 300 de esas capturas llevan TAMBIÉN una anotación
+# de jamming: son grabaciones con jammer activo. Usarlas como clase 5G mete PRBs jammeados entre
+# los negativos. Las capturas de 5G realmente limpio son 456-300 = 156, que es de donde sale el
+# "156 máximo" del comentario original.
+#
+# Las 426 anotaciones de jamming NO traen core:freq_lower_edge/upper_edge (330 None + 96 vacías),
+# así que no hay forma de saber en qué PRBs está el jammer. El código lo suplía asumiendo el 50%
+# central, una suposición sin respaldo en los metadatos. Por eso el jamming de entrenamiento se
+# sintetiza sobre 5G limpio (etapa C), donde la posición la elegimos nosotros y la verdad de
+# terreno por PRB es exacta.
 num_signals_per_class_by_label:
-  "5G": 156 #156 máximo
-  "jamming": 301 #301 máximo
+  "5G": 156 #capturas de 5G sin jammer
+  "jamming": 301 #solo para evaluación con jamming real, no para entrenar
 # Tope de ventanas STFT por señal. Prioriza DIVERSIDAD de grabaciones sobre nº de fragmentos:
 # 457 señales sin tope son ~60 GB y el .pkl se carga entero en RAM al entrenar. Con 5 ventanas
 # salen ~128k fragmentos (~8 GB), tamaño parecido al dataset actual pero con 10x más señales.
