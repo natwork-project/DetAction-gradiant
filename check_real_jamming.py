@@ -17,6 +17,7 @@ Uso (contenedor con GPU recomendado, la inferencia lleva hop con solape 4x):
   (por defecto config_lab_synth.yaml y umbral 0.44, el óptimo por F1 de la etapa D)
 """
 import os
+import re
 import sys
 import pickle
 
@@ -82,10 +83,39 @@ def collect_captures(collection):
         entry = {"_id": str(doc["_id"]), "datatype": g.get("core:datatype"),
                  "sig_rate": float(sr), "bw_ratio": float(ratio)}
         if "jamming" in labels:
+            comment = ""
+            for a in anns:
+                if str(a.get("core:label", "")).strip().lower() != "jamming":
+                    continue
+                comment = str(a.get("core:comment") or a.get("core:description") or "").strip()
+                if comment:
+                    break
+            entry["jam_comment"] = comment
             jam.append(entry)
         elif "5g" in labels:
             clean.append(entry)
     return jam, clean
+
+
+def parse_jam_family(comment):
+    """(familia, ganancia_db) desde el comentario de la anotación.
+
+    El corpus es una escalera de ganancias: "5g + jamming at 15dB of gain/attenuation"
+    (XdBatt = atenuado, se registra en negativo), "real 5G signal mixed with jamming
+    (chirp) at 7dB of gain", "Lab5g Amarisoft with Jamming Sweep Period 10us".
+    """
+    c = comment.lower()
+    if "sweep period" in c:
+        return "sweep_rapido", None
+    m = re.search(r"at\s+(\d+)\s*db(att)?\b", c)
+    gain = None
+    if m:
+        gain = -int(m.group(1)) if m.group(2) else int(m.group(1))
+    if "(chirp)" in c:
+        return "chirp", gain
+    if "gain/attenuation" in c:
+        return "serie_gain", gain
+    return "otro", gain
 
 
 def main():
@@ -134,7 +164,7 @@ def main():
         "frac>=0.99": lambda p: float((p >= 0.99).mean()),
     }
     scores = {k: [] for k in score_fns}
-    labels, rates = [], []
+    labels, rates, families = [], [], []
     frag_pool = {0: [], 1: []}
     todo = [(e, 1) for e in jam] + [(e, 0) for e in clean]
     for i, (e, y) in enumerate(todo, 1):
@@ -156,6 +186,7 @@ def main():
             frag_pool[y].append(probs_tn.ravel())
             labels.append(y)
             rates.append(e["sig_rate"])
+            families.append(parse_jam_family(e.get("jam_comment", "")) if y == 1 else ("", None))
             if i % 25 == 0 or i == len(todo):
                 print(f"  [{i}/{len(todo)}] id={e['_id'][:10]} clase={y} T={probs_tn.shape[0]} "
                       f"max={scores['max'][-1]:.3f} p95={scores['p95_frags'][-1]:.3f} "
@@ -183,11 +214,24 @@ def main():
         med_j = np.median(s[labels == 1]); med_c = np.median(s[labels == 0])
         print(f"  {k:<14} AUC={auc:.3f}  mediana jam={med_j:.3f}  mediana limpio={med_c:.3f}")
 
-    print(f"\nDesglose por sample_rate (jamming, mediana de frac>=0.9):")
-    s = np.array(scores["frac>=0.9"])
-    for r in sorted(set(rates[labels == 1])):
-        m = (labels == 1) & (rates == r)
-        print(f"  {r / 1e6:5.1f} Msps: n={int(m.sum()):>3}  mediana={np.median(s[m]):.3f}")
+    # Curva de detección vs ganancia del jammer, al punto operativo de 0 falsas
+    # alarmas: umbral = máximo score p95_frags observado en las capturas limpias.
+    # Este es el resultado que importa: qué ganancia de jammer se detecta con
+    # especificidad total, y dónde está el codo de la curva.
+    s = np.array(scores["p95_frags"])
+    thr0 = float(s[labels == 0].max()) + 1e-6
+    print(f"\n=== Detección por familia/ganancia (umbral p95_frags={thr0:.3f}, "
+          f"0 falsas alarmas en {int((labels == 0).sum())} limpias) ===")
+    print(f"{'familia':<14} {'gain dB':>8} {'n':>4} {'detectadas':>11} {'mediana p95':>12}")
+    jam_idx = [i for i, y in enumerate(labels) if y == 1]
+    keys = sorted({families[i] for i in jam_idx},
+                  key=lambda fg: (fg[0], fg[1] if fg[1] is not None else -99))
+    for fam, gain in keys:
+        idx = [i for i in jam_idx if families[i] == (fam, gain)]
+        sv = s[idx]
+        det = (sv > thr0).sum()
+        gtxt = f"{gain:+d}" if gain is not None else "?"
+        print(f"{fam:<14} {gtxt:>8} {len(idx):>4} {det:>6}/{len(idx):<4} {np.median(sv):>12.3f}")
 
 
 if __name__ == "__main__":
