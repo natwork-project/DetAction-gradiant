@@ -120,7 +120,10 @@ def main():
     clean = [e for e in clean_all if e["_id"] in val_ids]
     print(f"📡 {len(jam)} capturas con jamming real | {len(clean)} limpias de val")
 
-    scores, labels, rates, fracs = [], [], [], []
+    # Dos agregaciones temporales en paralelo (mismo forward): "max" detecta jamming
+    # intermitente pero una sola ventana mala contamina la captura; "mean" es robusta.
+    # Compararlas mide cuánto margen de robustez hay.
+    s_max, s_mean, labels, rates, fracs = [], [], [], [], []
     todo = [(e, 1) for e in jam] + [(e, 0) for e in clean]
     for i, (e, y) in enumerate(todo, 1):
         try:
@@ -131,35 +134,42 @@ def main():
             raw = raw[:20_000_000]
             n_prb_use = max(1, min(int(round(e["bw_ratio"] * e["sig_rate"] / bw_prb)), n_prb_max))
             infer.occupied_bw_hz = n_prb_use * bw_prb
-            mask, probs = infer.infer_array(raw, e["sig_rate"])
-            scores.append(float(probs.max()))
-            fracs.append(float(mask.mean()))
+            x = infer._resample_if_needed(raw, e["sig_rate"])
+            prbs = infer._preprocess_to_prbs(x)
+            if infer.norm_fragments:
+                prbs = infer._normalize_prbs(prbs)
+            probs_tn = infer._forward_probs(prbs)  # (T, N_prb)
+            s_max.append(float(probs_tn.max()))
+            s_mean.append(float(probs_tn.mean(axis=0).max()))
+            fracs.append(float((probs_tn.max(axis=0) >= threshold).mean()))
             labels.append(y)
             rates.append(e["sig_rate"])
             if i % 25 == 0 or i == len(todo):
-                print(f"  [{i}/{len(todo)}] id={e['_id'][:10]} clase={y} "
-                      f"score={scores[-1]:.3f} %PRBs={100 * fracs[-1]:.0f}%")
+                print(f"  [{i}/{len(todo)}] id={e['_id'][:10]} clase={y} T={probs_tn.shape[0]} "
+                      f"max={s_max[-1]:.3f} mean={s_mean[-1]:.3f} %PRBs={100 * fracs[-1]:.0f}%")
         except Exception as ex:
             print(f"❌ {e['_id']}: {ex}")
 
-    scores = np.array(scores); labels = np.array(labels)
-    fracs = np.array(fracs); rates = np.array(rates)
+    labels = np.array(labels); rates = np.array(rates)
     if len(set(labels)) < 2:
         print("❌ No hay ambas clases evaluadas; no se puede calcular AUC")
         return
 
-    print(f"\n=== RESULTADO a nivel de señal ===")
-    print(f"AUC: {roc_auc_score(labels, scores):.3f}")
-    det = scores[labels == 1] >= threshold
-    fa = scores[labels == 0] >= threshold
-    print(f"Detección jamming real : {det.sum()}/{det.size} ({100 * det.mean():.1f}%)")
-    print(f"Falsas alarmas en limpio: {fa.sum()}/{fa.size} ({100 * fa.mean():.1f}%)")
-    for name, m in (("jamming", labels == 1), ("limpio", labels == 0)):
-        s = scores[m]
-        print(f"  score {name:<8} p10={np.percentile(s, 10):.3f} "
-              f"mediana={np.median(s):.3f} p90={np.percentile(s, 90):.3f}")
+    for tag, scores in (("agregación MAX", np.array(s_max)),
+                        ("agregación MEAN", np.array(s_mean))):
+        print(f"\n=== RESULTADO a nivel de señal — {tag} ===")
+        print(f"AUC: {roc_auc_score(labels, scores):.3f}")
+        det = scores[labels == 1] >= threshold
+        fa = scores[labels == 0] >= threshold
+        print(f"Detección jamming real : {det.sum()}/{det.size} ({100 * det.mean():.1f}%)")
+        print(f"Falsas alarmas en limpio: {fa.sum()}/{fa.size} ({100 * fa.mean():.1f}%)")
+        for name, m in (("jamming", labels == 1), ("limpio", labels == 0)):
+            s = scores[m]
+            print(f"  score {name:<8} p10={np.percentile(s, 10):.3f} "
+                  f"mediana={np.median(s):.3f} p90={np.percentile(s, 90):.3f}")
 
-    print(f"\nDesglose de detección por sample_rate (jamming):")
+    scores = np.array(s_max)
+    print(f"\nDesglose de detección por sample_rate (jamming, MAX):")
     for r in sorted(set(rates[labels == 1])):
         m = (labels == 1) & (rates == r)
         d = scores[m] >= threshold

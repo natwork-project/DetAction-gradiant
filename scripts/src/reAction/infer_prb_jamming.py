@@ -223,7 +223,17 @@ class PRBInferencer:
         # Recorte a la banda realmente ocupada (None = ventana completa, ver __init__)
         bw_hz = self.occupied_bw_hz
 
-        for seg, w in stft_windows(x, nfft=nfft, hop=hop):
+        # Solo ventanas COMPLETAS, igual que el generador del dataset: con solape
+        # (hop < nfft) las últimas posiciones de la STFT van rellenas de ceros. Su
+        # potencia mediana es ínfima y la normalización por ventana la amplifica hasta
+        # producir prob ~1 de jamming en todos sus PRBs; con agregación "max" eso
+        # contamina la captura entera (etapa E: 333/333 capturas a score 1.000,
+        # limpias incluidas).
+        n_full = max(1, (len(x) - nfft) // hop + 1) if len(x) >= nfft else 1
+
+        for w_idx, (seg, w) in enumerate(stft_windows(x, nfft=nfft, hop=hop)):
+            if w_idx >= n_full:
+                break
             spec = spectrum_from_window(seg, w, nfft)
             frags, n_prb = prb_fragmenter_exact(
                 spec_complex=spec,
@@ -241,12 +251,16 @@ class PRBInferencer:
             window_prbs = np.stack(frags, axis=0).astype(np.float32)
 
             # Igual que el generador del dataset sintético: potencia relativa a la
-            # mediana de la ventana (robusta al jammer, que ocupa una minoría de PRBs)
+            # mediana de la ventana (robusta al jammer, que ocupa una minoría de PRBs).
+            # Una ventana sin señal (mediana ~0: silencio, hueco de captura) se DESCARTA:
+            # normalizarla amplificaría ruido puro hasta un falso positivo seguro, y no
+            # hay nada que clasificar en ella.
             if self.norm_window:
                 p_prb = np.mean(np.sum(window_prbs ** 2, axis=1), axis=1)  # (N_prb,)
                 med = float(np.median(p_prb))
-                if med > 0 and np.isfinite(med):
-                    window_prbs = window_prbs / np.float32(np.sqrt(med))
+                if med <= 0 or not np.isfinite(med):
+                    continue
+                window_prbs = window_prbs / np.float32(np.sqrt(med))
 
             prbs_per_window.append(window_prbs)
             T += 1
