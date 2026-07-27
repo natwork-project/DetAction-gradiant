@@ -1,0 +1,85 @@
+# Config del pipeline SINTÉTICO (etapa C): jamming generado sobre 5G limpio del corpus.
+# La usa prepare_dataset_synth_jam.py para generar el dataset y train.py para entrenar
+# (pásala como argumento: ambos scripts la aceptan por argv).
+#
+# La rejilla STFT (sample_rate/nfft/scs_hz/fragment_size) DEBE ser idéntica a la de
+# config_lab.yaml: es la del laboratorio, y config_lab.yaml documenta el porqué de cada
+# número. Si cambias la rejilla, cámbiala en las dos.
+
+#Model fields:
+device: "cuda"
+n_classes: 2
+batch_size: 128
+epochs: 150
+learning_rate: 0.001
+threshold: 0.7
+model_params:
+  kernels: [3, 3, 3, 3]
+  stride: [2, 2, 2, 2]
+  channels: [8, 16, 32, 64]
+  dropout: 0.3
+use_conv_head: false #solo poner a true para pruebas con la DPU, cambia la última capa
+
+#Etapa D: entrenar DESDE CERO. La rejilla nueva (360 kHz/PRB) cambia el significado del
+#fragmento: ningún checkpoint de la rejilla vieja es un punto de partida válido.
+finetune_from: ""
+freeze_backbone: false
+
+#STFT and preprocessing fields (rejilla del laboratorio, ver config_lab.yaml):
+sample_rate: 23_040_000
+nfft: 524288               # 8192.0000 bins/PRB exacto con scs_hz=30000
+hop: 524288
+scs_hz: 30000
+fragment_size: 8192
+occupied_bw_hz: 18_360_000
+step: 1.0
+
+# Solo informativo para el log de MLflow (train.py lee estas claves). La selección real
+# la hace collect_clean_5g(): capturas con anotación 5G y SIN anotación de jamming (156).
+# El jamming de este dataset es 100% sintetizado; el real del corpus queda para evaluar.
+num_signals_per_class_by_label:
+  "5G": 156 #capturas de 5G limpio, base del dataset sintético
+  "jamming": 0 #sintetizado sobre las anteriores, no sale del corpus
+
+# Cada ventana ahora produce AMBAS clases (PRBs jammeados y limpios de la misma ventana),
+# así que se puede subir respecto a las 5 de config_lab: 125 señales train x 8 ventanas
+# x ~51 PRBs ≈ 50k fragmentos (~3 GB, el .pkl se carga entero en RAM al entrenar).
+max_windows_per_signal: 8
+
+filter_by_comment: false
+norm_fragments: true
+is_complex: true
+
+# Parámetros del jamming sintético (etapa C)
+synth_jam:
+  # Los seis waveforms reales del testbed (deployment/Jammer_Config/jam_waveform.py)
+  waveforms: ["gaussian", "uniform", "const", "sine", "2tone", "sweep"]
+  # Fracción de ventanas SIN jammer: el modelo tiene que ver ventanas completamente
+  # limpias, no aprender que "siempre hay un jammer en alguna parte"
+  p_clean_window: 0.35
+  # JSR (potencia del jammer en sus PRBs / mediana de potencia por PRB del 5G), uniforme
+  # en este rango. El extremo bajo produce jamming casi enterrado; el umbral de etiquetado
+  # decide si esos PRBs se marcan, se dejan como 5G o se descartan.
+  jsr_db_range: [-5.0, 20.0]
+  # Ancho del jammer en PRBs (bloque contiguo, posición aleatoria dentro del BW ocupado)
+  n_prb_jam_choices: [1, 2, 4, 8, 16]
+  # BUFFER_SECONDS del jammer del lab: el sweep recorre su span en 1 s y se repite, así
+  # que una ventana STFT (~23 ms) ve solo un tramo del barrido — igual que en el aire
+  sweep_period_s: 1.0
+  # Umbrales de etiquetado por PRB, medidos sobre el espectro real del jammer:
+  # ratio >= th_jam_db -> jamming ; ratio <= th_clean_db -> 5G ; medio -> descartar
+  th_jam_db: -3.0
+  th_clean_db: -12.0
+  rng_seed: 1531
+
+# Rutas SEPARADAS: no pisan ni el corpus original ni el data_lab de la etapa B
+data_path: "NATWORK/data_lab_synth"
+results_path: "NATWORK/scripts/results_lab_synth"
+images_path: "NATWORK/Images/lab_synth"
+
+#Debug:
+generate_spectrograms: false
+print_core_comments: false
+debug_fft: false
+NAT_DEBUG_BW_RATIO: false
+NAT_DEBUG_RECORTE: false

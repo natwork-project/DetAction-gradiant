@@ -143,9 +143,13 @@ def run():
 
     start_time = time.time()
 
-    # Cargar configuración y rutas
-    config_path = project_path("NATWORK/scripts/src/utils/config/config.yaml")
+    # Cargar configuración y rutas. La config es parametrizable por argumento para poder
+    # entrenar con config_lab_synth.yaml (dataset sintético del laboratorio) sin tocar
+    # la de producción; sin argumento se comporta como siempre.
+    config_rel = sys.argv[1] if len(sys.argv) > 1 else "NATWORK/scripts/src/utils/config/config.yaml"
+    config_path = project_path(config_rel)
     config = load_config(config_path)
+    print(f"⚙️  Config: {config_path}")
     data_path = project_path(config["data_path"])
     results_path = project_path(config["results_path"])
     images_path = project_path(config["images_path"])
