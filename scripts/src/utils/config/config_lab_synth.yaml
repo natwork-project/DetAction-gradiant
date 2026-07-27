@@ -18,7 +18,12 @@ model_params:
   stride: [2, 2, 2, 2]
   channels: [8, 16, 32, 64]
   dropout: 0.3
-use_conv_head: false #solo poner a true para pruebas con la DPU, cambia la última capa
+# Cabeza conv 1x1 + Global Average Pooling en vez de la densa. La densa es sensible a la
+# posición del patrón dentro del fragmento: con los tonos en frecuencia aleatoria dio
+# AUC 0.49-0.76 (const, siempre en el centro de su PRB, 0.98) y el test de centrado
+# (check_tone_position.py) mostró que no aprendió "pico = jamming" sino la firma exacta
+# del const. La cabeza GAP es invariante a posición (y es la exportable a la DPU).
+use_conv_head: true
 
 #Etapa D: entrenar DESDE CERO. La rejilla nueva (360 kHz/PRB) cambia el significado del
 #fragmento: ningún checkpoint de la rejilla vieja es un punto de partida válido.
@@ -41,10 +46,12 @@ num_signals_per_class_by_label:
   "5G": 156 #capturas de 5G limpio, base del dataset sintético
   "jamming": 0 #sintetizado sobre las anteriores, no sale del corpus
 
-# Cada ventana ahora produce AMBAS clases (PRBs jammeados y limpios de la misma ventana),
-# así que se puede subir respecto a las 5 de config_lab: 125 señales train x 8 ventanas
-# x ~51 PRBs ≈ 50k fragmentos (~3 GB, el .pkl se carga entero en RAM al entrenar).
-max_windows_per_signal: 8
+# Cada ventana produce AMBAS clases (PRBs jammeados y limpios de la misma ventana) y los
+# PRBs limpios van capados (max_clean_prbs_per_window), así que subir ventanas escala el
+# dataset sin desbalancearlo: 156 señales x 20 ventanas x (~12 limpios + jammeados)
+# ≈ 45k fragmentos (~3 GB en RAM al entrenar). Con 8 ventanas el entrenamiento
+# sobreajustaba en 3 épocas y los tonos tenían solo ~100-200 ejemplos.
+max_windows_per_signal: 20
 
 filter_by_comment: false
 norm_fragments: true
@@ -59,15 +66,20 @@ norm_window_relative: true
 
 # Parámetros del jamming sintético (etapa C)
 synth_jam:
-  # Los seis waveforms reales del testbed (deployment/Jammer_Config/jam_waveform.py)
-  waveforms: ["gaussian", "uniform", "const", "sine", "2tone", "sweep"]
+  # Los seis waveforms reales del testbed (deployment/Jammer_Config/jam_waveform.py).
+  # Lista CON repeticiones = pesos de muestreo: los tonos y el sweep producen solo 1-2
+  # PRBs jammeados por ventana (los de ruido, 4-16), así que sin sobremuestrearlos quedan
+  # infrarrepresentados justo en las clases donde el modelo necesita ver el pico en
+  # muchas posiciones distintas.
+  waveforms: ["gaussian", "uniform", "const", "sine", "sine", "2tone", "2tone", "sweep", "sweep"]
   # Fracción de ventanas SIN jammer: el modelo tiene que ver ventanas completamente
   # limpias, no aprender que "siempre hay un jammer en alguna parte"
   p_clean_window: 0.2
   # JSR (potencia del jammer en sus PRBs / mediana de potencia por PRB del 5G), uniforme
-  # en este rango. El extremo bajo produce jamming casi enterrado; el umbral de etiquetado
-  # decide si esos PRBs se marcan, se dejan como 5G o se descartan.
-  jsr_db_range: [-5.0, 20.0]
+  # en este rango. Suelo en 0 dB: el tramo [-5,0) dio AUC 0.656 (jamming de ruido casi al
+  # nivel del 5G en un PRB aislado está contra el techo de información) y solo mete ruido
+  # de gradiente; operativamente es irrelevante con el jammer del testbed a gain 60.
+  jsr_db_range: [0.0, 20.0]
   # Ancho del jammer en PRBs (bloque contiguo, posición aleatoria dentro del BW ocupado).
   # Sesgado hacia bloques anchos: los tonos (const/sine/2tone) y el sweep lento solo
   # marcan 1-2 PRBs por ventana hagas lo que hagas, y en el lab el jammer de ruido ocupa
