@@ -56,13 +56,21 @@ synth_jam:
   waveforms: ["gaussian", "uniform", "const", "sine", "2tone", "sweep"]
   # Fracción de ventanas SIN jammer: el modelo tiene que ver ventanas completamente
   # limpias, no aprender que "siempre hay un jammer en alguna parte"
-  p_clean_window: 0.35
+  p_clean_window: 0.2
   # JSR (potencia del jammer en sus PRBs / mediana de potencia por PRB del 5G), uniforme
   # en este rango. El extremo bajo produce jamming casi enterrado; el umbral de etiquetado
   # decide si esos PRBs se marcan, se dejan como 5G o se descartan.
   jsr_db_range: [-5.0, 20.0]
-  # Ancho del jammer en PRBs (bloque contiguo, posición aleatoria dentro del BW ocupado)
-  n_prb_jam_choices: [1, 2, 4, 8, 16]
+  # Ancho del jammer en PRBs (bloque contiguo, posición aleatoria dentro del BW ocupado).
+  # Sesgado hacia bloques anchos: los tonos (const/sine/2tone) y el sweep lento solo
+  # marcan 1-2 PRBs por ventana hagas lo que hagas, y en el lab el jammer de ruido ocupa
+  # una banda ancha (su SAMP_RATE). La primera pasada con [1,2,4,8,16] dejó el dataset
+  # en 32:1 de desbalance; demasiado para compensarlo solo con class weights.
+  n_prb_jam_choices: [2, 4, 8, 8, 16, 16]
+  # Tope de PRBs limpios GUARDADOS por ventana (los jammeados se guardan todos). Los 51
+  # PRBs limpios de una misma ventana son casi redundantes: caparlos reequilibra las
+  # clases (~4:1) sin perder diversidad, porque todas las ventanas siguen aportando.
+  max_clean_prbs_per_window: 12
   # BUFFER_SECONDS del jammer del lab: el sweep recorre su span en 1 s y se repite, así
   # que una ventana STFT (~23 ms) ve solo un tramo del barrido — igual que en el aire
   sweep_period_s: 1.0

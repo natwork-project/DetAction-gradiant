@@ -289,10 +289,23 @@ def prepare_synth_dataset(config, train_split=0.80):
                     if keep is not None and w_idx not in keep:
                         continue
                     spec_x = spectrum_from_window(seg, w, nfft)
-                    for prb_idx, (frag, label, meta) in enumerate(
-                            synth_window(spec_x, cfg_grid, synth, rng, w_idx * hop)):
+                    results = synth_window(spec_x, cfg_grid, synth, rng, w_idx * hop)
+
+                    # Tope de PRBs limpios por ventana: los limpios de una misma ventana
+                    # son casi redundantes y sin tope aplastan a la clase jamming (32:1
+                    # en la primera pasada). Los PRBs jammeados se guardan siempre todos.
+                    clean_idx = [k for k, (_, lab, _) in enumerate(results) if lab == 0]
+                    cap = synth.get("max_clean_prbs_per_window")
+                    if cap and len(clean_idx) > int(cap):
+                        keep_clean = set(rng.choice(clean_idx, int(cap), replace=False).tolist())
+                    else:
+                        keep_clean = set(clean_idx)
+
+                    for prb_idx, (frag, label, meta) in enumerate(results):
                         if label is None:
                             frag_count[name]["descartados"] += 1
+                            continue
+                        if label == 0 and prb_idx not in keep_clean:
                             continue
                         target_set.append({
                             "id": sig_id, "prb": prb_idx, "signal": frag, "label": label,
