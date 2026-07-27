@@ -120,10 +120,22 @@ def main():
     clean = [e for e in clean_all if e["_id"] in val_ids]
     print(f"📡 {len(jam)} capturas con jamming real | {len(clean)} limpias de val")
 
-    # Dos agregaciones temporales en paralelo (mismo forward): "max" detecta jamming
-    # intermitente pero una sola ventana mala contamina la captura; "mean" es robusta.
-    # Compararlas mide cuánto margen de robustez hay.
-    s_max, s_mean, labels, rates, fracs = [], [], [], [], []
+    # Una captura son ~600 fragmentos (T ventanas x N_prb). Con ~5% de FP por fragmento
+    # (la tasa del val sintético a umbral 0.44), el MAX sobre 600 dispara seguro en
+    # capturas limpias: problema de tasa base, no del modelo. Se puntúa con scores
+    # conscientes de eso (percentiles altos, fracción de votos fuertes) y se registra la
+    # distribución de prob por fragmento para verificar la fidelidad del camino de
+    # inferencia frente al de entrenamiento.
+    score_fns = {
+        "max": lambda p: float(p.max()),
+        "mean_prb_max": lambda p: float(p.mean(axis=0).max()),
+        "p95_frags": lambda p: float(np.percentile(p, 95)),
+        "frac>=0.9": lambda p: float((p >= 0.9).mean()),
+        "frac>=0.99": lambda p: float((p >= 0.99).mean()),
+    }
+    scores = {k: [] for k in score_fns}
+    labels, rates = [], []
+    frag_pool = {0: [], 1: []}
     todo = [(e, 1) for e in jam] + [(e, 0) for e in clean]
     for i, (e, y) in enumerate(todo, 1):
         try:
@@ -139,14 +151,15 @@ def main():
             if infer.norm_fragments:
                 prbs = infer._normalize_prbs(prbs)
             probs_tn = infer._forward_probs(prbs)  # (T, N_prb)
-            s_max.append(float(probs_tn.max()))
-            s_mean.append(float(probs_tn.mean(axis=0).max()))
-            fracs.append(float((probs_tn.max(axis=0) >= threshold).mean()))
+            for k, fn in score_fns.items():
+                scores[k].append(fn(probs_tn))
+            frag_pool[y].append(probs_tn.ravel())
             labels.append(y)
             rates.append(e["sig_rate"])
             if i % 25 == 0 or i == len(todo):
                 print(f"  [{i}/{len(todo)}] id={e['_id'][:10]} clase={y} T={probs_tn.shape[0]} "
-                      f"max={s_max[-1]:.3f} mean={s_mean[-1]:.3f} %PRBs={100 * fracs[-1]:.0f}%")
+                      f"max={scores['max'][-1]:.3f} p95={scores['p95_frags'][-1]:.3f} "
+                      f"frac0.9={scores['frac>=0.9'][-1]:.3f}")
         except Exception as ex:
             print(f"❌ {e['_id']}: {ex}")
 
@@ -155,25 +168,26 @@ def main():
         print("❌ No hay ambas clases evaluadas; no se puede calcular AUC")
         return
 
-    for tag, scores in (("agregación MAX", np.array(s_max)),
-                        ("agregación MEAN", np.array(s_mean))):
-        print(f"\n=== RESULTADO a nivel de señal — {tag} ===")
-        print(f"AUC: {roc_auc_score(labels, scores):.3f}")
-        det = scores[labels == 1] >= threshold
-        fa = scores[labels == 0] >= threshold
-        print(f"Detección jamming real : {det.sum()}/{det.size} ({100 * det.mean():.1f}%)")
-        print(f"Falsas alarmas en limpio: {fa.sum()}/{fa.size} ({100 * fa.mean():.1f}%)")
-        for name, m in (("jamming", labels == 1), ("limpio", labels == 0)):
-            s = scores[m]
-            print(f"  score {name:<8} p10={np.percentile(s, 10):.3f} "
-                  f"mediana={np.median(s):.3f} p90={np.percentile(s, 90):.3f}")
+    print(f"\n=== Distribución de prob por FRAGMENTO (fidelidad del camino de inferencia) ===")
+    print("En el val sintético, los fragmentos limpios daban ~5% por encima de 0.44.")
+    for y, name in ((0, "limpio"), (1, "jamming")):
+        p = np.concatenate(frag_pool[y])
+        print(f"  {name:<8} n={p.size:>7} p50={np.median(p):.3f} p90={np.percentile(p, 90):.3f} "
+              f"p95={np.percentile(p, 95):.3f} p99={np.percentile(p, 99):.3f} "
+              f"frac>=0.44: {100 * (p >= 0.44).mean():.1f}%  frac>=0.9: {100 * (p >= 0.9).mean():.1f}%")
 
-    scores = np.array(s_max)
-    print(f"\nDesglose de detección por sample_rate (jamming, MAX):")
+    print(f"\n=== AUC a nivel de señal por tipo de score ===")
+    for k in score_fns:
+        s = np.array(scores[k])
+        auc = roc_auc_score(labels, s)
+        med_j = np.median(s[labels == 1]); med_c = np.median(s[labels == 0])
+        print(f"  {k:<14} AUC={auc:.3f}  mediana jam={med_j:.3f}  mediana limpio={med_c:.3f}")
+
+    print(f"\nDesglose por sample_rate (jamming, mediana de frac>=0.9):")
+    s = np.array(scores["frac>=0.9"])
     for r in sorted(set(rates[labels == 1])):
         m = (labels == 1) & (rates == r)
-        d = scores[m] >= threshold
-        print(f"  {r / 1e6:5.1f} Msps: {d.sum()}/{d.size} ({100 * d.mean():.0f}%)")
+        print(f"  {r / 1e6:5.1f} Msps: n={int(m.sum()):>3}  mediana={np.median(s[m]):.3f}")
 
 
 if __name__ == "__main__":
