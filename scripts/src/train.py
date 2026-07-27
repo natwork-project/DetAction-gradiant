@@ -39,6 +39,7 @@ def get_lr(optimizer):
 
 def plot_metrics(history, images_path):
     """Genera y guarda las gráficas de métricas de entrenamiento."""
+    os.makedirs(project_path(images_path), exist_ok=True)
     epochs = range(1, len(history["train_loss"]) + 1)
 
     # Accuracy
