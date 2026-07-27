@@ -298,16 +298,24 @@ def prepare_synth_dataset(config, train_split=0.80):
                 cfg_grid = {"fs": fs, "nfft": nfft, "scs": scs, "fragN": fragN,
                             "bw_hz": bw_hz,
                             "norm_window": bool(config.get("norm_window_relative", False))}
-                print(f"🧾 {name} id={sig_id} rate={sig['sig_rate'] / 1e6:.1f}M "
-                      f"-> {n_prb_use}/{n_prb_max} PRBs útiles")
 
-                n_windows_total = max(1, int(np.ceil(len(norm) / hop)))
+                # Solo ventanas COMPLETAS: con solape (hop < nfft) las últimas posiciones
+                # de la STFT van rellenas de ceros y su potencia mediana no representa
+                # nada físico (y la normalización por ventana las amplificaría)
+                n_windows_total = max(1, (len(norm) - nfft) // hop + 1)
                 if max_windows and n_windows_total > int(max_windows):
                     keep = set(rng.choice(n_windows_total, int(max_windows), replace=False).tolist())
+                    n_kept = int(max_windows)
                 else:
                     keep = None
+                    n_kept = n_windows_total
+                print(f"🧾 {name} id={sig_id} rate={sig['sig_rate'] / 1e6:.1f}M "
+                      f"-> {n_prb_use}/{n_prb_max} PRBs útiles | "
+                      f"{n_kept}/{n_windows_total} ventanas ({len(norm) / 1e6:.1f}M muestras)")
 
                 for w_idx, (seg, w) in enumerate(stft_windows(norm, nfft=nfft, hop=hop)):
+                    if w_idx >= n_windows_total:
+                        break
                     if keep is not None and w_idx not in keep:
                         continue
                     spec_x = spectrum_from_window(seg, w, nfft)

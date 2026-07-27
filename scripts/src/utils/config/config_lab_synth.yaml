@@ -33,7 +33,13 @@ freeze_backbone: false
 #STFT and preprocessing fields (rejilla del laboratorio, ver config_lab.yaml):
 sample_rate: 23_040_000
 nfft: 524288               # 8192.0000 bins/PRB exacto con scs_hz=30000
-hop: 524288
+# Solape del 75% en tiempo (hop = nfft/4). Las capturas del corpus son CORTAS (~3M
+# muestras ≈ 6 ventanas sin solape): el tope de ventanas nunca llegaba a aplicar y el
+# dataset no crecía. Con solape salen ~21 posiciones por señal; las ventanas comparten
+# fondo 5G pero cada una recibe un jammer INDEPENDIENTE (waveform/posición/JSR), que es
+# la diversidad que interesa multiplicar. Ojo: la inferencia lee este mismo hop, así que
+# evaluar una captura cuesta ~4x más ventanas (correcto, solo más lento).
+hop: 131072
 scs_hz: 30000
 fragment_size: 8192
 occupied_bw_hz: 18_360_000
