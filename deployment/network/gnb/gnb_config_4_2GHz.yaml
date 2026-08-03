@@ -15,9 +15,9 @@ ru_sdr:
   rx_gain: 65                       # Receive gain of the RF might need to adjusted to the given situation.
 
 cell_cfg:
-  #dl_arfcn: 620000                  # ARFCN of the downlink carrier (center frequency).
-  #band: 78                        # The NR band.
-  dl_arfcn: 660000                 
+  #dl_arfcn: 620000                  # 3.3 GHz
+  #band: 78                        
+  dl_arfcn: 680000                 # 4.2 GHz
   band: 77
   channel_bandwidth_MHz: 20         # Bandwith in MHz. Number of PRBs will be automatically derived. Determinar el max_nof_prb
   common_scs: 30                    # Subcarrier spacing in kHz used for data.

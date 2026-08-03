@@ -17,8 +17,8 @@ services:
     devices:
       - /dev/bus/usb:/dev/bus/usb
     volumes:
-      - ./gnb_config.yaml:/etc/ocudu/gnb_config.yaml
-      - ./logs:/var/log/ocudu
+      - ./gnb:/etc/ocudu/gnb
+      - ./gnb/logs:/var/log/ocudu
     stdin_open: true
     tty: true
     networks:
@@ -27,7 +27,7 @@ services:
     command:
       - gnb
       - -c
-      - /etc/ocudu/gnb_config.yaml
+      - /etc/ocudu/gnb/active_gnb.yaml # Symbolic link
 
   mongo:
     container_name: mongo
