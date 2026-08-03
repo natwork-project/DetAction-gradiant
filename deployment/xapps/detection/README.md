@@ -15,6 +15,7 @@ red.
 
 ```
 deployment/xapps/detection/
+Dockerfile  docker-compose.yaml
 detaction/
   config.py      parámetros de la rejilla, normalización y punto de operación
   preprocess.py  IQ -> ventanas STFT -> fragmentos de 1 PRB  (numpy + scipy)
@@ -28,10 +29,32 @@ tools/
 models/     best_model.pth y mean_var_step_1.0.json
 ```
 
-## Instalación
+## Despliegue
+
+Igual que el resto del banco de pruebas, con docker. **El compose de `deployment/ue`
+tiene que estar levantado antes**: la xApp se une a su red para alcanzar al sniffer.
+
+```bash
+cd deployment/xapps/detection
+docker compose up --build
+```
+
+La primera construccion tarda unos minutos porque instala PyTorch (~750 MB en su
+variante de solo CPU). El codigo y el modelo se montan por volumen, asi que despues
+basta con `docker compose restart` para recoger un cambio.
+
+Los parametros de arranque estan en el `command` del compose. Para probar otra
+configuracion sin editarlo:
+
+```bash
+docker compose run --rm detection python xapp_detection.py --sub ... --seconds 3
+```
+
+### Sin docker
 
 ```bash
 pip install -r requirements-runtime.txt      # numpy, scipy, pyzmq, torch
+python xapp_detection.py --sub tcp://127.0.0.1:5555 --pub tcp://0.0.0.0:5556
 ```
 
 El modelo (`models/best_model.pth`, 43 KB) y sus estadísticas de normalización van
@@ -105,14 +128,18 @@ res.band_edges()    # (primero, último) PRB marcado
 ## Modo continuo (xApp)
 
 `xapp_detection.py` recibe IQ por ZMQ, acumula el tiempo de senal configurado, pasa el
-detector y publica el resultado:
+detector y publica el resultado.
 
-```bash
-python xapp_detection.py --sub tcp://127.0.0.1:5555 --pub tcp://0.0.0.0:5556 --sr 23.04e6
-```
+La fuente es el flowgraph del sniffer. `capt_UL.grc` tiene hoy la cadena
+`USRP -> selector -> file sink`; para alimentar la xApp hay que anadir un bloque
+**ZMQ PUB Sink** como salida mas del selector, escuchando en `tcp://0.0.0.0:5555`.
+Debe ser `0.0.0.0` y no `127.0.0.1`: con esta ultima solo seria accesible dentro del
+propio contenedor del sniffer.
 
-Para probarla hace falta una fuente publicando IQ por ZMQ: el receptor en vivo, o un
-script que reproduzca una captura de fichero.
+Por defecto la xApp analiza **sin solape**, que es lo correcto en flujo continuo. El
+solape del 75 % es la configuracion del analisis offline —pensada para exprimir
+capturas de 0.1 s— y en streaming cuadruplica el coste sin cambiar el veredicto. Se
+puede forzar con `--overlap` para comparar.
 
 **Patron de mensajeria.** SUB a la entrada y PUB a la salida, y en ambos casos a
 proposito: con PULL un detector lento bloquearia al emisor, y bloquear a GNU Radio con

@@ -15,6 +15,7 @@ decidir y la interferencia persiste, asi que analizar una fraccion del flujo da
 la misma respuesta y protege la captura.
 """
 import argparse
+from dataclasses import replace
 import signal
 import sys
 import time
@@ -55,12 +56,18 @@ def main() -> int:
                          "1.5 s son ~65 ventanas")
     ap.add_argument("--model-run", default="9dcfc310",
                     help="identificador del entrenamiento, se incluye en el mensaje")
+    ap.add_argument("--overlap", action="store_true",
+                    help="analizar con ventanas solapadas al 75 %%. Es la configuracion "
+                         "del analisis offline, pensada para exprimir capturas cortas; "
+                         "en flujo continuo cuadruplica el coste sin cambiar el "
+                         "veredicto, asi que por defecto va sin solape")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
     import zmq
 
-    cfg = DetectorConfig()
+    base = DetectorConfig()
+    cfg = base if args.overlap else replace(base, hop=base.nfft)
     cfg.validate()
     det = JammingDetector(args.model, cfg=cfg,
                           stats=FragmentStats.from_json(args.stats),
