@@ -135,7 +135,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [592, 332.0]
+    coordinate: [608, 252.0]
     rotation: 0
     state: true
 - name: qtgui_freq_sink_x_0
@@ -216,7 +216,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [648, 196.0]
+    coordinate: [648, 140.0]
     rotation: 0
     state: true
 - name: qtgui_waterfall_sink_x_0
@@ -277,7 +277,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [648, 84.0]
+    coordinate: [656, 28.0]
     rotation: 0
     state: true
 - name: uhd_usrp_source_0
@@ -716,6 +716,26 @@ blocks:
     coordinate: [216, 164.0]
     rotation: 0
     state: true
+- name: zeromq_pub_sink_0
+  id: zeromq_pub_sink
+  parameters:
+    address: tcp://0.0.0.0:5555
+    affinity: ''
+    alias: ''
+    comment: ''
+    hwm: '-1'
+    key: ''
+    pass_tags: 'False'
+    timeout: '100'
+    type: complex
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [560, 380.0]
+    rotation: 0
+    state: true
 
 connections:
 - [blocks_selector_0, '0', blocks_null_sink_0, '0']
@@ -723,6 +743,7 @@ connections:
 - [uhd_usrp_source_0, '0', blocks_selector_0, '0']
 - [uhd_usrp_source_0, '0', qtgui_freq_sink_x_0, '0']
 - [uhd_usrp_source_0, '0', qtgui_waterfall_sink_x_0, '0']
+- [uhd_usrp_source_0, '0', zeromq_pub_sink_0, '0']
 
 metadata:
   file_format: 1

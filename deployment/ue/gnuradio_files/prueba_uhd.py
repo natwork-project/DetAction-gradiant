@@ -34,6 +34,7 @@ from gnuradio.eng_arg import eng_float, intx
 from gnuradio import eng_notation
 from gnuradio import uhd
 import time
+from gnuradio import zeromq
 
 
 
@@ -94,6 +95,7 @@ class prueba_uhd(gr.top_block, Qt.QWidget):
         self.save_file = _save_file_toggle_button
 
         self.top_layout.addWidget(_save_file_toggle_button)
+        self.zeromq_pub_sink_0 = zeromq.pub_sink(gr.sizeof_gr_complex, 1, 'tcp://0.0.0.0:5555', 100, False, -1, '')
         self.uhd_usrp_source_0 = uhd.usrp_source(
             ",".join(('type=b200', '')),
             uhd.stream_args(
@@ -207,6 +209,7 @@ class prueba_uhd(gr.top_block, Qt.QWidget):
         self.connect((self.uhd_usrp_source_0, 0), (self.blocks_selector_0, 0))
         self.connect((self.uhd_usrp_source_0, 0), (self.qtgui_freq_sink_x_0, 0))
         self.connect((self.uhd_usrp_source_0, 0), (self.qtgui_waterfall_sink_x_0, 0))
+        self.connect((self.uhd_usrp_source_0, 0), (self.zeromq_pub_sink_0, 0))
 
 
     def closeEvent(self, event):
