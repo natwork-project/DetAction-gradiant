@@ -1,0 +1,19 @@
+{
+  "step": 1.0,
+  "fragment_size": 8192,
+  "sample_rate": 23040000.0,
+  "norm_signal": false,
+  "norm_fragments": true,
+  "norm_window_relative": true,
+  "mean_r": 2.0537900127237663e-06,
+  "std_r": 1.5760257244110107,
+  "mean_i": 2.502697213913052e-07,
+  "std_i": 1.4839826822280884,
+  "nfft": 524288,
+  "hop": 131072,
+  "scs_hz": 30000.0,
+  "df_hz": 43.9453125,
+  "bw_prb_hz": 360000.0,
+  "bins_per_prb": 8192.0,
+  "prbs_per_window": 64
+}

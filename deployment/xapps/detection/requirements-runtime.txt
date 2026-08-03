@@ -1,0 +1,10 @@
+# Ejecucion de la xApp de deteccion.
+#
+# torch es la via directa: carga best_model.pth y listo. Si se necesita una imagen
+# ligera (torch son 750 MB frente a 58 de onnxruntime) o exportar a acelerador,
+# instalar onnxruntime, generar el .onnx con tools/export_onnx.py y arrancar con
+# --backend onnx. El codigo soporta ambos y dan resultados identicos, verificado.
+numpy>=1.24
+scipy>=1.10
+pyzmq>=25
+torch>=2.0

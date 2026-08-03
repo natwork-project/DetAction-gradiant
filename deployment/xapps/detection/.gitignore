@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+# El .onnx se genera con tools/export_onnx.py cuando se quiere una imagen ligera
+# o exportar a acelerador. No se versiona: es un derivado de best_model.pth.
+models/*.onnx
