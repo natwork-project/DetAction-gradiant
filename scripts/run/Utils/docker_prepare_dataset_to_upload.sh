@@ -1,8 +1,9 @@
 #!/bin/bash
-
+#Script para generar un .pt para subir a la plataforma de datasets natwork-data-portal.iti.gr
 docker run --rm -it --gpus all --name jpose_natwork \
   --network mongodb_network \
-  -v /home/jpose/NATWORK/COM-NATWORK-PR-01531-DetAction:/app/COM-NATWORK-PR-01531-DetAction \
+  -v /home/jpose/NATWORK/COM-NATWORK-PR-01531-DetAction:/app/NATWORK \
+  -v /data/slise-db/mongodb/data/db:/data/db \
   -e MLFLOW_TRACKING_URI=http://mlflow_COM:5000 \
   -e MLFLOW_S3_ENDPOINT_URL=http://minio:9000 \
   -e AWS_ACCESS_KEY_ID=NATWORK_user \
@@ -10,6 +11,5 @@ docker run --rm -it --gpus all --name jpose_natwork \
   -e MLFLOW_S3_IGNORE_TLS=true \
   harbor.gradiant.org/com-natwork-pr-01531/natwork_poetrydeps:mlflow_deps \
   bash -c "cd /app && \
-           poetry run python /app/COM-NATWORK-PR-01531-DetAction/tests/test_mongo_connection.py && \
-           poetry run python /app/COM-NATWORK-PR-01531-DetAction/tests/test_mlflow_connection.py && \
-           exec bash"
+           export PYTHONPATH=/app && \
+           poetry run python NATWORK/scripts/src/utils/prepare_dataset_to_upload.py"

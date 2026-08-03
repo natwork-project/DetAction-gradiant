@@ -1,15 +1,65 @@
-device: "cuda"  # O "cuda" or "cpu"
-input_samples: 8192
+#Model fields:
+device: "cuda"
 n_classes: 2
 batch_size: 128
-epochs: 2
+epochs: 150
 learning_rate: 0.001
+threshold: 0.7
 model_params:
   kernels: [3, 3, 3, 3]
-  stride: [1, 2, 2, 2]
-  channels: [16, 32, 64, 128]
-  dense: 256
-  pooling: [2, 2, 2, 2]
+  stride: [2, 2, 2, 2]
+  channels: [8, 16, 32, 64]
+  dropout: 0.3
+use_conv_head: false #solo poner a true para pruebas con la DPU, cambia la última capa
+
+#Fine-tuning (opcional): partir de un checkpoint ya entrenado en vez de desde cero.
+#Deja finetune_from vacío para entrenar desde cero (comportamiento por defecto).
+finetune_from: "" #ruta relativa a PROJECT_ROOT, ej. "NATWORK/scripts/results/best_model_prev.pth"
+freeze_backbone: false #si true, solo se re-entrenan conv4/bn4 + la cabeza de salida
+
+#STFT and preprocessing fields:
+sample_rate: 34_560_000    # o 69_120_000 para SCS=30k
+nfft: 1572864
+hop: 1572864               # sin solape en t (hop = nfft//2 para solape del 50% en la STFT)
+scs_hz: 15000              # o 30000
+fragment_size: 8192        # 1 PRB = 8192 bins
+step: 1.0                  # solape en frecuencia ( entre 0 y 1, > número indica menos solape, p.ej: 0.7 indica un 30% de solape)
+num_signals_per_class_by_label:
+  "5G": 15 #156 máximo
+  "jamming": 30 #301 máximo
+filter_by_comment: false #filtro para coger sólo las que tienen jamming+5G, porque en la BDD estaban separadas con comentarios
+#norm_signal : false
+norm_fragments: true #normalizar en media y varianza los fragmentos obtenidos
+
 is_complex: true
-data_path: "scripts/data"
-model_save_path: "scripts/results/model.pth"
+
+#Channel config for action phase
+channel:
+  carrier_fc_hz: 3.5e9
+  prb_bandwidth_hz: 180e3           # con 50 PRBs, 50*180e3 = 9e6
+  noise_figure_db: 9.0
+  tx_power_dbm: 0                   # total banda, 1 W = 30dbm, 1mW = 0dbm
+  pathloss_model: "friis"           # "friis" | "umi_los"
+  shadowing_std_db: 8.0
+  shadowing_corr_len_m: 20.0
+  fading_kind: "tdl"               # "none" | "rician_flat" | "tdl"
+  K_dB: 6.0                         # relación entre componente LOS y NLOS; 0 => Rayleigh selectivo; >0 => Rician selectivo
+  tau_rms_ns: 300.0                 # ↑ => más selectividad (B_c ≈ 1/(5*tau_rms)), 300ns => Bc ≈ 0.7MHz => 4 PRBs de 180kHz
+  per_prb_jitter_std_db: 1.5        # no se usa en "tdl" ni "rician_flat", solo para versión más básica
+  snr_clip_db: [-10.0, 40.0]
+  rng_seed: 42
+
+
+# Rutas parametrizadas
+data_path: "NATWORK/data"
+results_path: "NATWORK/scripts/results"
+images_path: "NATWORK/Images"
+
+#Debug:
+generate_spectrograms: false
+print_core_comments: false
+debug_fft: true
+NAT_DEBUG_BW_RATIO: true
+NAT_DEBUG_RECORTE: true
+
+

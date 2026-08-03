@@ -1,6 +1,6 @@
 import torch
 from torch.utils.data import DataLoader
-from preprocess import preprocess_dataset_fft, preprocess_dpu
+from utils.preprocess import preprocess_dataset_fft, preprocess_dpu
 from utils.data_loader import get_datasets, SignalDataset, load_files_block, load_input
 from models.cnn_2d_fft import CNN_4l_stride_2d_fft_finetuning 
 from utils.validate import validate_model
