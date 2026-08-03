@@ -1,0 +1,118 @@
+# Config del pipeline SINTÉTICO (etapa C): jamming generado sobre 5G limpio del corpus.
+# La usa prepare_dataset_synth_jam.py para generar el dataset y train.py para entrenar
+# (pásala como argumento: ambos scripts la aceptan por argv).
+#
+# La rejilla STFT (sample_rate/nfft/scs_hz/fragment_size) DEBE ser idéntica a la de
+# config_lab.yaml: es la del laboratorio, y config_lab.yaml documenta el porqué de cada
+# número. Si cambias la rejilla, cámbiala en las dos.
+
+#Model fields:
+device: "cuda"
+n_classes: 2
+batch_size: 128
+epochs: 150
+learning_rate: 0.001
+threshold: 0.7
+model_params:
+  kernels: [3, 3, 3, 3]
+  stride: [2, 2, 2, 2]
+  channels: [8, 16, 32, 64]
+  dropout: 0.3
+# Cabeza conv 1x1 + Global Average Pooling en vez de la densa. La densa es sensible a la
+# posición del patrón dentro del fragmento: con los tonos en frecuencia aleatoria dio
+# AUC 0.49-0.76 (const, siempre en el centro de su PRB, 0.98) y el test de centrado
+# (check_tone_position.py) mostró que no aprendió "pico = jamming" sino la firma exacta
+# del const. La cabeza GAP es invariante a posición (y es la exportable a la DPU).
+use_conv_head: true
+
+#Etapa D: entrenar DESDE CERO. La rejilla nueva (360 kHz/PRB) cambia el significado del
+#fragmento: ningún checkpoint de la rejilla vieja es un punto de partida válido.
+finetune_from: ""
+freeze_backbone: false
+
+#STFT and preprocessing fields (rejilla del laboratorio, ver config_lab.yaml):
+sample_rate: 23_040_000
+nfft: 524288               # 8192.0000 bins/PRB exacto con scs_hz=30000
+# Solape del 75% en tiempo (hop = nfft/4). Las capturas del corpus son CORTAS (~3M
+# muestras ≈ 6 ventanas sin solape): el tope de ventanas nunca llegaba a aplicar y el
+# dataset no crecía. Con solape salen ~21 posiciones por señal; las ventanas comparten
+# fondo 5G pero cada una recibe un jammer INDEPENDIENTE (waveform/posición/JSR), que es
+# la diversidad que interesa multiplicar. Ojo: la inferencia lee este mismo hop, así que
+# evaluar una captura cuesta ~4x más ventanas (correcto, solo más lento).
+hop: 131072
+scs_hz: 30000
+fragment_size: 8192
+occupied_bw_hz: 18_360_000
+step: 1.0
+
+# Solo informativo para el log de MLflow (train.py lee estas claves). La selección real
+# la hace collect_clean_5g(): capturas con anotación 5G y SIN anotación de jamming (156).
+# El jamming de este dataset es 100% sintetizado; el real del corpus queda para evaluar.
+num_signals_per_class_by_label:
+  "5G": 156 #capturas de 5G limpio, base del dataset sintético
+  "jamming": 0 #sintetizado sobre las anteriores, no sale del corpus
+
+# Cada ventana produce AMBAS clases (PRBs jammeados y limpios de la misma ventana) y los
+# PRBs limpios van capados (max_clean_prbs_per_window), así que subir ventanas escala el
+# dataset sin desbalancearlo: 156 señales x 20 ventanas x (~12 limpios + jammeados)
+# ≈ 45k fragmentos (~3 GB en RAM al entrenar). Con 8 ventanas el entrenamiento
+# sobreajustaba en 3 épocas y los tonos tenían solo ~100-200 ejemplos.
+max_windows_per_signal: 20
+
+filter_by_comment: false
+norm_fragments: true
+is_complex: true
+# Divide cada fragmento por la raíz de la potencia mediana por PRB de su ventana STFT,
+# tanto al generar el dataset como en inferencia (infer_prb_jamming.py lee esta misma
+# clave). Motivo: la etiqueta se define por potencia RELATIVA a la ventana, pero el
+# modelo ve el fragmento aislado; sin esto el criterio de la etiqueta no es computable
+# desde la entrada. Medido en la etapa D: CNN en AUC ~0.6 (= detector de potencia
+# absoluta, 0.67) mientras el detector de potencia relativa daba 0.80 global.
+norm_window_relative: true
+
+# Parámetros del jamming sintético (etapa C)
+synth_jam:
+  # Los seis waveforms reales del testbed (deployment/Jammer_Config/jam_waveform.py).
+  # Lista CON repeticiones = pesos de muestreo: los tonos y el sweep producen solo 1-2
+  # PRBs jammeados por ventana (los de ruido, 4-16), así que sin sobremuestrearlos quedan
+  # infrarrepresentados justo en las clases donde el modelo necesita ver el pico en
+  # muchas posiciones distintas.
+  waveforms: ["gaussian", "uniform", "const", "sine", "sine", "2tone", "2tone", "sweep", "sweep"]
+  # Fracción de ventanas SIN jammer: el modelo tiene que ver ventanas completamente
+  # limpias, no aprender que "siempre hay un jammer en alguna parte"
+  p_clean_window: 0.2
+  # JSR (potencia del jammer en sus PRBs / mediana de potencia por PRB del 5G), uniforme
+  # en este rango. Suelo en 0 dB: el tramo [-5,0) dio AUC 0.656 (jamming de ruido casi al
+  # nivel del 5G en un PRB aislado está contra el techo de información) y solo mete ruido
+  # de gradiente; operativamente es irrelevante con el jammer del testbed a gain 60.
+  jsr_db_range: [0.0, 20.0]
+  # Ancho del jammer en PRBs (bloque contiguo, posición aleatoria dentro del BW ocupado).
+  # Sesgado hacia bloques anchos: los tonos (const/sine/2tone) y el sweep lento solo
+  # marcan 1-2 PRBs por ventana hagas lo que hagas, y en el lab el jammer de ruido ocupa
+  # una banda ancha (su SAMP_RATE). La primera pasada con [1,2,4,8,16] dejó el dataset
+  # en 32:1 de desbalance; demasiado para compensarlo solo con class weights.
+  n_prb_jam_choices: [2, 4, 8, 8, 16, 16]
+  # Tope de PRBs limpios GUARDADOS por ventana (los jammeados se guardan todos). Los 51
+  # PRBs limpios de una misma ventana son casi redundantes: caparlos reequilibra las
+  # clases (~4:1) sin perder diversidad, porque todas las ventanas siguen aportando.
+  max_clean_prbs_per_window: 12
+  # BUFFER_SECONDS del jammer del lab: el sweep recorre su span en 1 s y se repite, así
+  # que una ventana STFT (~23 ms) ve solo un tramo del barrido — igual que en el aire
+  sweep_period_s: 1.0
+  # Umbrales de etiquetado por PRB, medidos sobre el espectro real del jammer:
+  # ratio >= th_jam_db -> jamming ; ratio <= th_clean_db -> 5G ; medio -> descartar
+  th_jam_db: -3.0
+  th_clean_db: -12.0
+  rng_seed: 1531
+
+# Rutas SEPARADAS: no pisan ni el corpus original ni el data_lab de la etapa B
+data_path: "NATWORK/data_lab_synth"
+results_path: "NATWORK/scripts/results_lab_synth"
+images_path: "NATWORK/Images/lab_synth"
+
+#Debug:
+generate_spectrograms: false
+print_core_comments: false
+debug_fft: false
+NAT_DEBUG_BW_RATIO: false
+NAT_DEBUG_RECORTE: false

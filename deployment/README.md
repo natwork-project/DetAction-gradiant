@@ -52,8 +52,12 @@ poetry run python at_testbed_77.py
 Connect the Quectel (Terminal 2):
 ```shell
 docker exec -it quectel_modem bash
-cd quectel-CM/
-./quectel-CM -s internet
+./start_quectel.sh
+```
+
+To generate UL traffic (Terminal 1)
+```shell
+iperf3 -c 10.45.0.1 -u -b 20M -t 60
 ```
 
 See metric report in real time (Terminal 1):

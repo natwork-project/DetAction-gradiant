@@ -1,3 +1,5 @@
+# Results
+/scripts/results
 # Images
 /Images
 # VSCode
@@ -149,3 +151,4 @@ docs/*
 
 #Data
 data/
+*.cfile

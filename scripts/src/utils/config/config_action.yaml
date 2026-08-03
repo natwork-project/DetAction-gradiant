@@ -1,0 +1,52 @@
+# Channel config for action phase
+channel:
+  carrier_fc_hz: 3.5e9
+  prb_bandwidth_hz: 180e3           # con 50 PRBs, 50*180e3 = 9e6
+  noise_figure_db: 9.0
+  tx_power_dbm: 0                   # total banda, 1 W = 30dbm, 1mW = 0dbm
+  pathloss_model: "friis"           # "friis" | "umi_los"
+  shadowing_std_db: 8.0
+  shadowing_corr_len_m: 20.0
+  fading_kind: "tdl"                # "none" | "rician_flat" | "tdl"
+  K_dB: 6.0                         # 0 => Rayleigh selectivo; >0 => Rician selectivo
+  tau_rms_ns: 300.0                 # ↑ => +selectividad (Bc ≈ 1/(5*tau_rms))
+  per_prb_jitter_std_db: 1.5        # no se usa en "tdl" ni "rician_flat"
+  snr_clip_db: [-10.0, 40.0]
+  rng_seed: 42
+
+# Topología y dimensiones (solo para el comparador)
+topology:
+  area_size_m: 100.0
+  gnb_xy: null                      # null => centro del área
+
+# Parámetros del experimento de comparación (1 slot sencillo)
+experiment:
+  n_slots: 200
+  num_prbs: 150
+  num_users: 10
+  seed: 42
+  trials_per_point: 200 
+
+  jam:
+    mode: "blocks"                  # "random" | "blocks", indica si 
+    fracs: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] 
+    block_size: 4
+
+  demand:
+    mode: "backlogged"              # "backlogged" | "random_uniform" | "fixed"
+    rho: 0.8                                          #fracción de la capacidad SIN jamming
+    split: "random_dirichlet"                         #"equal" o "random_dirichlet"
+    min_mbps: 1.0                   # si mode = random_uniform
+    max_mbps: 10.0
+    fixed_mbps: 10.0                # si mode = fixed
+
+  schedulers: ["RR", "MAX", "PF"]   # orden a comparar
+
+  pf:
+    rbar_init: 1e-3
+    beta: 0.03
+
+# Rutas parametrizadas
+data_path: "NATWORK/data"
+results_path: "NATWORK/scripts/results"
+images_path: "NATWORK/Images"
