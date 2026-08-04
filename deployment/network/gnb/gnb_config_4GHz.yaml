@@ -17,7 +17,9 @@ ru_sdr:
 cell_cfg:
   #dl_arfcn: 620000                  # 3.3 GHz
   #band: 78                        
-  dl_arfcn: 680000                 # 4.2 GHz
+  #dl_arfcn: 680000                 # 4.2 GHz
+  dl_arfcn: 670000                  # 4.05 GHz
+  #dl_arfcn: 665000                  # 3.975 GHz
   band: 77
   channel_bandwidth_MHz: 20         # Bandwith in MHz. Number of PRBs will be automatically derived. Determinar el max_nof_prb
   common_scs: 30                    # Subcarrier spacing in kHz used for data.

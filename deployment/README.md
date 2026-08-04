@@ -64,6 +64,7 @@ See metric report in real time (Terminal 1):
 ```shell
 poetry run python periodic_signal_quality5g.py
 ```
+
 ## Sniffer
 
 Web Server (GNU Radio GUI):
@@ -72,7 +73,7 @@ Web Server (GNU Radio GUI):
 - GNUradio flowgraphs must be saved at app/gnuradio_files
 
 ## Handover (ALEX)
-To force the intra-band handover between 3.9GHz and 4.2GHz (once the network is up):
+To force the intra-band handover between 3.9GHz and 4GHz (once the network is up):
 ```shell
 cd gnb/
 ./do_handover.sh

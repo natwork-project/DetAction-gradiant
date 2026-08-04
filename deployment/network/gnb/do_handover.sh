@@ -12,10 +12,10 @@ CURRENT=$(readlink "$ACTIVE_LINK") # Current gNB config
 
 # Switch the gNB config
 if [[ "$CURRENT" == "gnb_config_3_9GHz.yaml" ]]; then
-    echo "Handover to 4.2 GHz..."
-    ln -sf gnb_config_4_2GHz.yaml "$ACTIVE_LINK"
+    echo "Handover to 4 GHz..."
+    ln -sf gnb_config_4GHz.yaml "$ACTIVE_LINK"
 
-elif [[ "$CURRENT" == "gnb_config_4_2GHz.yaml" ]]; then
+elif [[ "$CURRENT" == "gnb_config_4GHz.yaml" ]]; then
     echo "Handover to 3.9 GHz..."
     ln -sf gnb_config_3_9GHz.yaml "$ACTIVE_LINK"
 
