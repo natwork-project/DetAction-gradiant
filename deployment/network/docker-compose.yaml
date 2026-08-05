@@ -177,5 +177,16 @@ services:
     command: ["iperf3", "-s"]
     restart: unless-stopped
 
-
-
+  reaction:
+    build:
+      context: ./gnb/reaction
+    container_name: reaction
+    volumes:
+      - ./gnb:/gnb
+      - /var/run/docker.sock:/var/run/docker.sock
+    working_dir: /app
+    depends_on:
+      - ocudu-gnb
+    restart: unless-stopped
+    networks:
+      ocudo_open5GS_network:

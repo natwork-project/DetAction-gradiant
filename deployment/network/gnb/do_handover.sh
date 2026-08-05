@@ -4,11 +4,12 @@ set -e
 
 START_TIME=$(date +%s)
 
-GNB_DIR="."
-# Symbolic link (if not created -> ln -s gnb_config_3_9GHz.yaml active_gnb.yaml)
-ACTIVE_LINK="${GNB_DIR}/active_gnb.yaml"
+# Go to the corresponding directory. See docker-compose (volumes in reaction service)
+cd /gnb
 
-CURRENT=$(readlink "$ACTIVE_LINK") # Current gNB config
+# Symbolic link (if not created -> ln -s gnb_config_3_9GHz.yaml active_gnb.yaml)
+ACTIVE_LINK="./active_gnb.yaml"
+CURRENT=$(readlink "$ACTIVE_LINK")
 
 # Switch the gNB config
 if [[ "$CURRENT" == "gnb_config_3_9GHz.yaml" ]]; then
@@ -24,10 +25,12 @@ else
     exit 1
 fi
 
-# Restart the container
-docker compose restart ocudu-gnb
+# Return to docker-compose directory to restart the gNB container
+cd /gnb/..
 # Timestamp
 START_TS=$(date --iso-8601=seconds)
+# Restart the container
+docker compose restart ocudu-gnb
 
 # Until the connection between the AMF and the gNB is performed (from the timestamp)
 until docker logs --since "$START_TS" ocudu-gnb 2>&1 | grep -q "N2: Connection to AMF"; do
@@ -37,6 +40,7 @@ done
 END_TIME=$(date +%s)
 ELAPSED=$((END_TIME - START_TIME))
 
-echo "Active gNB: $(readlink "$ACTIVE_LINK")"
+echo "Active gNB: $(readlink /gnb/active_gnb.yaml)"
 echo "Done."
-echo "Elapsed time until gNB started: ${ELAPSED} s"
+echo "Elapsed time until N2 connection: ${ELAPSED} s"
+``
