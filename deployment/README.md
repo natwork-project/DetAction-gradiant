@@ -123,3 +123,10 @@ docker compose down
 
 See `xapps/detection/README.md` for more details.
 
+## Handover (ALEX)
+To force the intra-band handover between 3.9GHz and 4GHz (once the network is up):
+```shell
+cd gnb/
+./do_handover.sh
+```
+
