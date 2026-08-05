@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+# El .onnx es un derivado de best_model.pth; se genera solo si se quiere una
+# imagen ligera o exportar a acelerador.
+models/*.onnx

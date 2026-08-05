@@ -1,0 +1,10 @@
+# Ejecucion de la xApp de deteccion.
+#
+# torch es la via directa: carga best_model.pth y listo. detector.py tambien acepta
+# backend onnx (750 MB frente a 58) si alguna vez hace falta una imagen ligera, pero
+# habria que generar el .onnx: la herramienta de exportacion no se versiona aqui.
+#
+numpy>=1.24
+scipy>=1.10
+pyzmq>=25
+torch>=2.0

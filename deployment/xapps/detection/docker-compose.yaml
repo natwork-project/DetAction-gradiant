@@ -1,0 +1,32 @@
+services:
+
+  detection:
+    build: .
+    container_name: detaction_xapp
+    # Se une a la red del despliegue del UE para alcanzar al sniffer por su nombre
+    # de contenedor. El bloque ZMQ PUB Sink del flowgraph debe escuchar en
+    # tcp://0.0.0.0:5555 dentro de usrp_gnuradio_web, no en 127.0.0.1, o el
+    # contenedor de la xApp no llegara.
+    networks:
+      - ue
+    ports:
+      # Salida de resultados, para la xApp de traspaso
+      - "5556:5556"
+    volumes:
+      - .:/app
+    command: >
+      python xapp_detection.py
+      --sub tcp://usrp_gnuradio_web:5555
+      --pub tcp://0.0.0.0:5556
+      --sr 20e6
+      --freq 3.9e9
+      --seconds 1.5
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+
+networks:
+  ue:
+    # Red creada por el compose de deployment/ue. Debe estar levantado antes.
+    name: ue_default
+    external: true
