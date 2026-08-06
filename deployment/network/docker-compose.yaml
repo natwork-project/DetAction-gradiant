@@ -190,3 +190,4 @@ services:
     restart: unless-stopped
     networks:
       ocudo_open5GS_network:
+        ipv4_address: 172.22.0.14

@@ -47,7 +47,7 @@ while True:
 
             try:
                 result = subprocess.run(
-                    ["./gnb/do_handover.sh"],
+                    ["/gnb/do_handover.sh"],
                     check=True,
                     text=True,
                     capture_output=True
