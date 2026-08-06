@@ -36,5 +36,10 @@ COPY . .
 # Allow executables
 RUN chmod +x /app/quectel-CM/quectel-CM
 
+# udhcpc dispatcher: sin el, la concesion DHCP no aplica IP ni ruta
+RUN mkdir -p /usr/share/udhcpc \
+ && cp /app/quectel-CM/default.script /usr/share/udhcpc/default.script \
+ && chmod +x /usr/share/udhcpc/default.script
+
 # Shell by default
 CMD ["bash"]
