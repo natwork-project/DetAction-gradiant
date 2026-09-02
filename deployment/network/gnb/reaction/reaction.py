@@ -3,6 +3,7 @@
 import json
 import zmq
 import subprocess
+import time
 
 # ZMQ config
 PUB_IP = "10.100.0.9"
@@ -55,6 +56,7 @@ while True:
 
                 print("Handover completed")
                 print(result.stdout)
+                time.sleep(5)
 
             except subprocess.CalledProcessError as e:
                 print(f"Handover failed: {e}")
