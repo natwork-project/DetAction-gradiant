@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .venv/
-# El .onnx es un derivado de best_model.pth; se genera solo si se quiere una
-# imagen ligera o exportar a acelerador.
-models/*.onnx
+# El .onnx SI se versiona, aunque sea un derivado de best_model.pth: son 34 KB
+# —menos que el propio .pth— y es el motor con el que corre la xApp, asi que un
+# clon limpio sin el fichero no arranca. Al retocar los pesos hay que regenerarlo
+# con tools/export_onnx.py, que aborta si los logits no coinciden con el .pth.

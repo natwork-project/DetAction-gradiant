@@ -18,9 +18,11 @@ services:
       python xapp_detection.py
       --sub tcp://usrp_gnuradio_web:5555
       --pub tcp://0.0.0.0:5556
-      --sr 20e6
+      --sr 23.04e6
       --freq 3.9e9
       --seconds 1.5
+      --backend onnx
+      --model models/best_model.onnx
     stdin_open: true
     tty: true
     restart: unless-stopped
