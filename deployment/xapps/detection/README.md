@@ -55,6 +55,43 @@ Parametros ajustables: Umbral por fragmento 0.44, umbral de votos 0.20. Un PRB s
 El detector descarta las ventanas en las que el canal está vacío (margen mínimo de
 11 dB sobre la banda de guarda, en al menos el 50 % de las ventanas).
 
+## Cuando sale `no_signal` con trafico en marcha
+
+`no_signal` no es "no llegan muestras" —si no llegara IQ no se publicaria nada—
+sino que la puerta de senal presente ha descartado las ventanas. Para ver por que,
+la sonda mide sobre el mismo flujo lo mismo que mide la puerta:
+
+```bash
+docker exec -it detaction_xapp python tools/probe_channel.py --seconds 2
+```
+
+Da la tasa de muestreo real del emisor (delata un `--sr` desajustado respecto al
+`samp_rate` del flowgraph), el nivel en dBFS, el margen canal/guarda ventana a
+ventana, un barrido de bandas de guarda alternativas y el perfil espectral.
+
+El orden para interpretarlo:
+
+1. **Tasa medida distinta del `--sr`.** El detector remuestrea con la razon
+   equivocada y la guarda deja de caer donde se calibro. Se arregla igualando los
+   dos numeros, no tocando la puerta.
+2. **Margen por debajo de ~5 dB en todas las guardas medibles.** El canal esta
+   vacio de verdad: es cadena de radio (frecuencia central, atenuaciones del RF
+   matrix, antena, cableado), no detector.
+3. **Margen intermedio y una guarda alternativa mucho mejor.** La guarda actual
+   esta midiendo la banda de rechazo del filtro en vez de ruido. Cuidado: por
+   encima de la Nyquist de la fuente el margen sale inflado y no significa nada;
+   el barrido lo marca.
+
+La puerta se puede mover sin reentrenar —no cambia lo que ve la red, solo que
+ventanas se analizan— con los mismos valores en la sonda y en la xApp:
+
+```bash
+python xapp_detection.py ... --guard 9.3e6 10.0e6 --margin-db 11 --min-frac 0.5
+```
+
+`--no-gate` la desactiva entera, y solo sirve para depurar: sin ella, con la celda
+en reposo el espurio de continua del receptor se clasifica como jamming.
+
 ## Modelo
 
 `best_model.pth`, MLflow `9dcfc310`, AUC 0.9493. Informe completo en

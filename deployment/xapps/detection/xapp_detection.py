@@ -62,12 +62,37 @@ def main() -> int:
                          "en flujo continuo cuadruplica el coste sin cambiar el "
                          "veredicto, asi que por defecto va sin solape")
     ap.add_argument("--quiet", action="store_true")
+    # Puerta de senal presente. Se expone por linea de ordenes porque es lo unico
+    # ajustable en laboratorio sin invalidar el modelo: no cambia lo que ve la red,
+    # solo que ventanas se descartan por canal vacio. Los valores por defecto dan
+    # por hecho que la fuente entrega ya a 23.04 Msps, la rejilla del detector: asi
+    # la guarda cae sobre ruido real. Con una fuente a otra tasa hay remuestreo, y
+    # la guarda puede acabar midiendo la banda de rechazo del filtro en vez de
+    # ruido, lo que infla el margen. Ver tools/probe_channel.py.
+    ap.add_argument("--guard", type=float, nargs=2, metavar=("LO_HZ", "HI_HZ"),
+                    help="banda de guarda de la puerta, en Hz")
+    ap.add_argument("--margin-db", type=float,
+                    help="margen minimo canal/guarda para dar la ventana por valida")
+    ap.add_argument("--min-frac", type=float,
+                    help="fraccion minima de ventanas validas para emitir veredicto")
+    ap.add_argument("--no-gate", action="store_true",
+                    help="desactiva la puerta. Solo para depurar: con la celda en "
+                         "reposo el espurio de continua del receptor se clasifica "
+                         "como jamming")
     args = ap.parse_args()
 
     import zmq
 
     base = DetectorConfig()
     cfg = base if args.overlap else replace(base, hop=base.nfft)
+    if args.guard:
+        cfg = replace(cfg, guard_lo_hz=args.guard[0], guard_hi_hz=args.guard[1])
+    if args.margin_db is not None:
+        cfg = replace(cfg, signal_margin_db=args.margin_db)
+    if args.min_frac is not None:
+        cfg = replace(cfg, min_valid_fraction=args.min_frac)
+    if args.no_gate:
+        cfg = replace(cfg, require_signal=False)
     cfg.validate()
     det = JammingDetector(args.model, cfg=cfg,
                           stats=FragmentStats.from_json(args.stats),
@@ -90,6 +115,14 @@ def main() -> int:
     print(f"Escuchando en {args.sub}, publicando en {args.pub}", file=sys.stderr)
     print(f"{args.seconds} s por decision ({needed} muestras a "
           f"{args.sr/1e6:.2f} Msps)", file=sys.stderr)
+    if cfg.require_signal:
+        print(f"Puerta: {cfg.signal_margin_db:.0f} dB de margen sobre la guarda "
+              f"{cfg.guard_lo_hz/1e6:.2f}-{cfg.guard_hi_hz/1e6:.2f} MHz, en al menos "
+              f"el {100*cfg.min_valid_fraction:.0f} % de las ventanas",
+              file=sys.stderr)
+    else:
+        print("Puerta de senal presente DESACTIVADA (--no-gate): un canal vacio "
+              "puede dar jamming", file=sys.stderr)
 
     buf: list = []
     have = 0
