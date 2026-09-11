@@ -7,7 +7,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # CUDA: mas de 2 GB de librerias de NVIDIA que esta xApp no usa. Si algun dia se
 # quiere GPU, cambiar el indice y pasar --device cuda al arrancar.
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
- && pip install --no-cache-dir numpy scipy pyzmq onnxruntime
+ && pip install --no-cache-dir numpy scipy pyzmq onnxruntime==1.30.0
 
 WORKDIR /app
 

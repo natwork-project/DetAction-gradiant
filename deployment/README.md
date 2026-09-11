@@ -27,6 +27,8 @@ docker compose up -d
 SIM registration and AMF logs (Terminal 1):
 ```shell
 cd core5g/
+# run this right after the up: the modem attaches as soon as the gNB radiates,
+# and if the SIMs are not in yet it gets reject [11] and has to be reset
 ./register_subscribers.sh
 # needs a TTY: over a non-interactive SSH it fails silently and registers nothing
 docker exec mongo mongo open5gs --quiet --eval 'db.subscribers.count()'   # must be 7
