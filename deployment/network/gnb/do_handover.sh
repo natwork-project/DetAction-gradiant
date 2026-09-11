@@ -5,7 +5,7 @@ set -e
 START_TIME=$(date +%s)
 
 # Go to the corresponding directory. See docker-compose (volumes in reaction service)
-#cd /gnb
+cd "$(dirname "$0")"
 
 # Symbolic link (if not created -> ln -s gnb_config_3_9GHz.yaml active_gnb.yaml)
 ACTIVE_LINK="./active_gnb.yaml"
