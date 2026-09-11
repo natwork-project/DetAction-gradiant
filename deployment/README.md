@@ -5,9 +5,9 @@ Bring the pieces up in this order — each one depends on the previous:
 1. `rf-matrix/` — attenuations
 2. `network/` — 5G core and gNB (ALEX)
 3. `ue/` — UE and sniffer (KRATOS). Creates the `ue_default` network
-4. Quectel — attach the modem, generate traffic
-5. `xapps/detection/` — joins `ue_default`, so `ue/` must already be up
-6. `Jammer_Config/` — the stimulus, whenever you want to jam
+4. Quectel — attach the modem, generate traffic (KRATOS)
+5. `xapps/detection/` — joins `ue_default`, so `ue/` must already be up (KRATOS)
+6. `Jammer_Config/` — the stimulus, whenever you want to jam (GUYBRUSH)
 
 ## RF Matrix configuration
 Configure attenuations:
@@ -28,6 +28,8 @@ SIM registration and AMF logs (Terminal 1):
 ```shell
 cd core5g/
 ./register_subscribers.sh
+# needs a TTY: over a non-interactive SSH it fails silently and registers nothing
+docker exec mongo mongo open5gs --quiet --eval 'db.subscribers.count()'   # must be 7
 docker logs -f amf
 ```
 
@@ -35,6 +37,9 @@ To stop and remove the network (Terminal 1):
 ```
 docker compose down -v
 ```
+
+Any `down` wipes the subscribers: run `register_subscribers.sh` again after the
+next `up`.
 
 ## UE and Sniffer deployment (KRATOS)
 
@@ -55,6 +60,8 @@ Configure Quectel (Terminal 1):
 ```shell
 docker exec -it quectel_modem bash
 cd python_at/
+# the subscribers must be registered by now, or the AMF answers reject [11] and
+# the modem stops searching. Recover with: poetry run python at_reset.py
 poetry run python at_testbed_77.py
 ```
 
@@ -62,6 +69,12 @@ Connect the Quectel (Terminal 2):
 ```shell
 docker exec -it quectel_modem bash
 ./start_quectel.sh
+# wait for: udhcpc: lease of 10.45.0.25 obtained
+```
+
+The address is set unconditionally, so check the link before generating traffic:
+```shell
+docker exec quectel_modem ping -c3 -I wwan0 10.45.0.1
 ```
 
 To generate UL traffic (Terminal 1)
@@ -80,12 +93,15 @@ Web Server (GNU Radio GUI):
 - Go to http://10.100.0.9:6080/vnc.html with password "detaction"
 - You can open GNUradio and manage the USRP with the terminal as well
 - GNUradio flowgraphs must be saved at app/gnuradio_files
+- Open `capt_UL.grc` in GNU Radio Companion and press play: the flowgraph
+  does not start with the container, and the xApp gets nothing until it runs
 
-To feed the detection xApp, `capt_UL.grc` needs a **ZMQ PUB Sink** as one more
-output of the selector it already has, listening on `tcp://0.0.0.0:5555`. It must
-be `0.0.0.0` and not `127.0.0.1`, or the xApp container cannot reach it.
+`capt_UL.grc` already carries the **ZMQ PUB Sink** the xApp feeds from, on
+`tcp://0.0.0.0:5555`. It must be `0.0.0.0` and not `127.0.0.1`, or the xApp
+container cannot reach it. It runs at 23.04 Msps (USRP master clock 46.08 MHz);
+keep that in sync with `--sr` in the xApp compose.
 
-## Jamming (B210)
+## Jamming (B210, GUYBRUSH)
 
 Build the image once (Terminal 1):
 ```shell
@@ -100,7 +116,9 @@ Edit `config.env` (waveform, `FREQ`, `SAMP_RATE`, `GAIN`, duty cycle), then tran
 
 Stop with `Ctrl-C`. See `Jammer_Config/README.md` for the parameters.
 
-## Detection xApp
+Reference configuration: `gaussian`, 3900 MHz, 10 Msps, gain 70, continuous.
+
+## Detection xApp (KRATOS)
 
 Requires the `ue/` compose to be up: the xApp joins its network to reach the
 sniffer by container name, and the flowgraph must already have the ZMQ PUB Sink.
@@ -117,6 +135,12 @@ interface for the handover xApp. Follow the verdicts in real time:
 docker logs -f detaction_xapp
 ```
 
+The compose runs the ONNX model (`--backend onnx`). After retraining, regenerate
+it with `tools/export_onnx.py` or the xApp keeps using the old weights silently.
+
+With no UL traffic the verdict is `no_signal`. Start the iperf to get a
+`sin jamming` baseline before switching the jammer on.
+
 To stop and remove the xApp (Terminal 1):
 ```
 docker compose down
@@ -125,9 +149,9 @@ docker compose down
 See `xapps/detection/README.md` for more details.
 
 ## Handover (ALEX)
-To force the intra-band handover between 3.9GHz and 4GHz (once the network is up):
-```shell
-cd gnb/
-./do_handover.sh
-```
 
+The `reaction` container switches band on its own when the xApp reports jamming
+with `severity > 0.5`; follow it with `docker logs -f reaction`. To force it:
+```shell
+docker exec reaction /gnb/do_handover.sh
+```
