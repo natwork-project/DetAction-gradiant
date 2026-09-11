@@ -77,7 +77,7 @@ class prueba_uhd(gr.top_block, Qt.QWidget):
         # Variables
         ##################################################
         self.save_file = save_file = 0
-        self.samp_rate = samp_rate = 20e6
+        self.samp_rate = samp_rate = 23.04e6
         self.center_freq = center_freq = 3.9e9
 
         ##################################################
@@ -97,7 +97,7 @@ class prueba_uhd(gr.top_block, Qt.QWidget):
         self.top_layout.addWidget(_save_file_toggle_button)
         self.zeromq_pub_sink_0 = zeromq.pub_sink(gr.sizeof_gr_complex, 1, 'tcp://0.0.0.0:5555', 100, False, -1, '')
         self.uhd_usrp_source_0 = uhd.usrp_source(
-            ",".join(('type=b200', '')),
+            ",".join(('type=b200', '', "master_clock_rate=46.08e6")),
             uhd.stream_args(
                 cpu_format="fc32",
                 args='',

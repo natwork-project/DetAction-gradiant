@@ -49,7 +49,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: 20e6
+    value: 23.04e6
   states:
     bus_sink: false
     bus_source: false
@@ -381,7 +381,7 @@ blocks:
     center_freq7: '0'
     center_freq8: '0'
     center_freq9: '0'
-    clock_rate: 0e0
+    clock_rate: 46.08e6
     clock_source0: ''
     clock_source1: ''
     clock_source2: ''
