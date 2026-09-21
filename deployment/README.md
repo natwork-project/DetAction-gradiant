@@ -152,8 +152,11 @@ See `xapps/detection/README.md` for more details.
 
 ## Handover (ALEX)
 
-The `reaction` container switches band on its own when the xApp reports jamming
-with `severity > 0.5`; follow it with `docker logs -f reaction`. To force it:
+The `reaction` container switches band on its own after `CONSECUTIVE` verdicts in
+a row ask for a handover (2 by default), and then ignores further verdicts for
+`GUARD_SECONDS` (45 by default). The guard is needed because the sniffer stays on
+the old band and keeps reporting the jammer after the UE has already moved.
+Follow it with `docker logs -f reaction`. To force it:
 ```shell
 docker exec reaction /gnb/do_handover.sh
 ```

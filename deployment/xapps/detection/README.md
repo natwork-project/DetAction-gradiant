@@ -28,8 +28,13 @@ docker compose up --build
 
 ## El mensaje
 
-Uno por ciclo de decisión (~4 s), **siempre**, aunque no haya nada que reportar.
-Se publica por ZMQ PUB en el 5556; el suscriptor va con prefijo vacío.
+Uno por ciclo de decisión (~2,3 s de media), **siempre**, aunque no haya nada que
+reportar. Se publica por ZMQ PUB en el 5556; el suscriptor va con prefijo vacío.
+
+La captura va solapada con el cálculo en un hilo aparte, de forma que el ciclo
+siguiente no espera a rellenar la ventana. Se desactiva con `--no-pipeline`, que
+devuelve el comportamiento en serie y añade un tiempo muerto igual a `--seconds`
+en cada ciclo.
 
 ```json
 {
@@ -89,8 +94,22 @@ ventanas se analizan— con los mismos valores en la sonda y en la xApp:
 python xapp_detection.py ... --guard 9.3e6 10.0e6 --margin-db 11 --min-frac 0.5
 ```
 
+El cociente canal/guarda se queda ciego ante un jammer ancho desplazado, que sube
+las dos zonas a la vez. Para eso está el segundo criterio, en OR con el anterior:
+potencia absoluta en el canal por encima del suelo de ruido. El suelo se mide una
+vez con la celda parada —`tools/probe_channel.py` lo imprime— y hay que rehacerlo
+si cambia la ganancia del USRP o la atenuación de la matriz RF:
+
+```bash
+python xapp_detection.py ... --noise-floor -55.6 --abs-margin 20
+```
+
 `--no-gate` la desactiva entera, y solo sirve para depurar: sin ella, con la celda
-en reposo el espurio de continua del receptor se clasifica como jamming.
+en reposo salen 28 PRB marcados con severidad 1.000. No es el espurio de continua
+—anular su bin o excluir el PRB central no cambia nada—, sino que el modelo es
+exactamente invariante a escala: `norm_window_relative` divide cada ventana por la
+mediana de potencia de sus PRB, así que el ruido del receptor amplificado es
+indistinguible de una señal real. Por eso la puerta es estructuralmente necesaria.
 
 ## Modelo
 
