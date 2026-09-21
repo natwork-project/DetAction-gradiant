@@ -27,31 +27,15 @@ CMD=(python3 /opt/jammer/jam_waveform.py)
 
 log() { echo "[jammer] $*"; }
 
-if [[ "${ON_SECONDS}" -eq 0 ]]; then
+# El ciclo de trabajo lo aplica jam_waveform.py dentro de su bucle de transmision,
+# que recibe ON_SECONDS/OFF_SECONDS por entorno. Antes se hacia aqui matando y
+# relanzando el proceso en cada pasada, pero el B210 tarda ~2.9 s en inicializarse:
+# con ON_SECONDS por debajo de eso el proceso moria antes de llegar a emitir, y el
+# jamming pulsado corto era sencillamente intesteable.
+if [[ "${ON_SECONDS}" == "0" ]]; then
     log "Continuous jamming: ${CMD[*]}"
-    exec "${CMD[@]}"
+else
+    log "Periodic jamming: ${ON_SECONDS}s ON / ${OFF_SECONDS}s OFF -- ${CMD[*]}"
 fi
 
-log "Periodic jamming: ${ON_SECONDS}s ON / ${OFF_SECONDS}s OFF -- ${CMD[*]}"
-
-stop=0
-trap 'stop=1' SIGTERM SIGINT
-
-while [[ "${stop}" -eq 0 ]]; do
-    log "ON"
-    "${CMD[@]}" &
-    pid=$!
-    ( sleep "${ON_SECONDS}"; kill "${pid}" 2>/dev/null || true ) &
-    timer_pid=$!
-    wait "${pid}" 2>/dev/null || true
-    kill "${timer_pid}" 2>/dev/null || true
-    wait "${timer_pid}" 2>/dev/null || true
-
-    [[ "${stop}" -eq 1 ]] && break
-
-    log "OFF"
-    sleep "${OFF_SECONDS}" &
-    wait $! || true
-done
-
-log "Stopped"
+exec "${CMD[@]}"
