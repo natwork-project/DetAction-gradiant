@@ -85,11 +85,13 @@ def fragment_into_prbs(spec: np.ndarray, cfg: DetectorConfig) -> Tuple[np.ndarra
     return np.ascontiguousarray(frags), n_prb
 
 
-def channel_margin_db(spec: np.ndarray, cfg: DetectorConfig) -> float:
-    """Cuánto sobresale la potencia dentro del canal sobre la de fuera, en dB.
+def channel_levels_db(spec: np.ndarray, cfg: DetectorConfig) -> Tuple[float, float]:
+    """Devuelve (potencia en canal, margen sobre la banda de guarda), en dB.
 
-    Discrimina «hay algo en el canal» de «solo hay ruido», sin depender de la
-    ganancia del receptor: es un cociente entre dos zonas del mismo espectro.
+    El margen es un cociente entre dos zonas del mismo espectro, asi que no depende
+    de la ganancia del receptor — pero un jammer de banda ancha sube las dos zonas
+    y lo desploma. La potencia absoluta no tiene ese problema, a cambio de necesitar
+    una referencia calibrada. Se devuelven las dos y la puerta decide con ambas.
     """
     n = cfg.nfft
     df = cfg.sample_rate / n
@@ -98,14 +100,32 @@ def channel_margin_db(spec: np.ndarray, cfg: DetectorConfig) -> float:
 
     inside = idx < half_bw
     outside = (idx > cfg.guard_lo_hz) & (idx < cfg.guard_hi_hz)
-    if not outside.any():
-        return float("inf")                      # sin banda de guarda no se puede medir
 
     p = (spec.real ** 2 + spec.imag ** 2)
-    p_in, p_out = p[inside].mean(), p[outside].mean()
-    if p_out <= 0 or p_in <= 0:
-        return float("inf")
-    return float(10.0 * np.log10(p_in / p_out))
+    p_in = float(p[inside].mean())
+    p_in_db = 10.0 * np.log10(max(p_in, 1e-30))
+
+    if not outside.any() or p_in <= 0:
+        return p_in_db, float("inf")             # sin guarda medible, no se descarta
+    p_out = float(p[outside].mean())
+    if p_out <= 0:
+        return p_in_db, float("inf")
+    return p_in_db, float(10.0 * np.log10(p_in / p_out))
+
+
+def channel_margin_db(spec: np.ndarray, cfg: DetectorConfig) -> float:
+    """Solo el margen, para quien no necesite el nivel absoluto."""
+    return channel_levels_db(spec, cfg)[1]
+
+
+def window_is_occupied(spec: np.ndarray, cfg: DetectorConfig) -> bool:
+    """Puerta de senal presente: cociente canal/guarda O potencia absoluta."""
+    p_in_db, margin = channel_levels_db(spec, cfg)
+    if margin >= cfg.signal_margin_db:
+        return True
+    if cfg.noise_floor_db is not None:
+        return p_in_db >= cfg.noise_floor_db + cfg.abs_margin_db
+    return False
 
 
 def iq_to_prb_windows(x: np.ndarray, cfg: DetectorConfig) -> np.ndarray:
@@ -139,7 +159,7 @@ def iq_to_prb_windows(x: np.ndarray, cfg: DetectorConfig) -> np.ndarray:
         specs = sfft.fftshift(sfft.fft(segs * w, axis=1, workers=-1), axes=1)
 
         for spec in specs:
-            if cfg.require_signal and channel_margin_db(spec, cfg) < cfg.signal_margin_db:
+            if cfg.require_signal and not window_is_occupied(spec, cfg):
                 n_gated += 1
                 continue
 

@@ -223,6 +223,8 @@ def main() -> int:
 
     frac = passed.mean()
     print()
+    print(f"suelo para --noise-floor : {db(p_in).min():.1f} dB  (minimo de P_canal; "
+          "solo valido con la celda PARADA)")
     print(f"ventanas            : {n_full} ({cfg.window_seconds()*1e3:.1f} ms cada una)")
     print(f"margen min/med/max  : {margins.min():.1f} / "
           f"{np.median(margins):.1f} / {margins.max():.1f} dB")

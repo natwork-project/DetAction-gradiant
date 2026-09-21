@@ -44,15 +44,23 @@ class DetectorConfig:
 
     # --- Condición de señal presente ---
     # Se descartan las ventanas en las que la potencia dentro del canal no supera a la
-    # de fuera por este margen. Sin ella, con la celda en reposo el espurio de continua
-    # del receptor —que sobresale 18 dB del ruido cuando no hay 5G que lo tape— se
-    # clasifica como jamming, porque es un tono real y el modelo esta entrenado para
-    # detectar tonos.
+    # de fuera por este margen. Es el UNICO punto de toda la cadena por el que entra
+    # informacion de nivel absoluto: `norm_window_relative` divide cada ventana por la
+    # mediana de potencia de sus PRB, asi que el modelo es exactamente invariante a
+    # escala. Medido el 14 sep 2026: multiplicar la entrada por 0.01 o por 10 deja la
+    # salida identica bit a bit.
+    #
+    # Por eso no puede distinguir un canal vacio de un jammer de ruido: la
+    # normalizacion amplifica el ruido del receptor hasta la escala de una senal real,
+    # y con la celda en reposo y esta puerta desactivada salen 28 PRB marcados (del 4
+    # al 46) con severidad 1.000. NO es el espurio de continua: anular su bin, o
+    # excluir el PRB central entero, no cambia el resultado.
     #
     # Medido sobre las capturas de validacion: 30-34 dB con trafico, 14 dB con solo
     # senalizacion, 15-28 dB con jammer, y 4.2 dB con la celda en reposo. El umbral
-    # cae en el hueco. Un jammer real con la celda ociosa SI pasa, porque sube la
-    # potencia del canal; el espurio, al ocupar un solo bin, no mueve la media.
+    # cae en el hueco. El precio es que un jammer de banda ancha desplazado sube la
+    # guarda tanto como el canal y cruza el umbral por abajo: a -4 MHz solo pasan el
+    # 48 % de las ventanas y el detector se queda ciego con el canal a 38 dB.
     # La zona de guarda debe caer FUERA del canal pero DENTRO de la banda real de la
     # fuente. Si se toma demasiado ancha se cuela la banda de rechazo del filtro de
     # remuestreo, que esta 10 dB por debajo del ruido y hace que el margen salga
@@ -62,6 +70,19 @@ class DetectorConfig:
     signal_margin_db: float = 11.0
     guard_lo_hz: float = 9_300_000.0
     guard_hi_hz: float = 10_000_000.0
+    # Segunda via para dar una ventana por ocupada, en OR con la anterior: potencia
+    # absoluta en el canal por encima del suelo de ruido del receptor. Cubre el caso
+    # que el cociente no puede ver -- un jammer ancho desplazado sube canal y guarda
+    # a la vez y el cociente se desploma con el canal a 38 dB. Medido el 14 sep:
+    # -0.4 dB en reposo frente a 32-38 dB con trafico o con jammer, o sea mas de
+    # 30 dB de separacion, contra las decimas que deja el cociente.
+    #
+    # `noise_floor_db` se mide UNA VEZ con la celda parada (tools/probe_channel.py
+    # lo imprime) y hay que volver a medirlo si cambia la ganancia del USRP o la
+    # atenuacion del RF matrix: es un nivel absoluto, no se recalibra solo. A None,
+    # este criterio queda desactivado y la puerta se comporta como antes.
+    noise_floor_db: Optional[float] = None
+    abs_margin_db: float = 20.0
     # Ventanas validas minimas para emitir un veredicto. Sin esto, una captura en la
     # que solo pasan dos ventanas daria una fraccion de votos calculada sobre dos
     # muestras, que no significa nada. A 22.8 ms por ventana, 20 son ~0.46 s.
