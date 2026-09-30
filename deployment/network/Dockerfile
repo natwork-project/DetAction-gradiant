@@ -21,13 +21,23 @@ RUN apt-get update && \
       libfftw3-dev \
       libuhd-dev \
       uhd-host \
-      libzmq3-dev && \
+      libzmq3-dev \
+      patch \
+      tar \
+      awk && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
 
+# Clonar OCUDU
 RUN git clone https://gitlab.com/ocudu/ocudu.git
 
+# Copiar el parche y permisos de ejecución
+COPY apply_ocudu_phy_metrics.sh /src/apply_ocudu_phy_metrics.sh
+RUN chmod +x /src/apply_ocudu_phy_metrics.sh
+# Aplicar el parche sobre el código fuente de OCUDU
+RUN /src/apply_ocudu_phy_metrics.sh /src/ocudu
+# Compilar OCUDU
 WORKDIR /src/ocudu/build
 
 RUN cmake .. && \
