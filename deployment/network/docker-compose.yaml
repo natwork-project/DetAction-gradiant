@@ -191,3 +191,18 @@ services:
     networks:
       ocudo_open5GS_network:
         ipv4_address: 172.22.0.14
+
+  flexric:
+    image: network-flexric
+    container_name: nearRT-RIC
+    command:
+      - stdbuf
+      - -o0
+      - /opt/flexric/build/examples/ric/nearRT-RIC
+    networks:
+      ocudo_open5GS_network:
+        ipv4_address: 172.22.0.20
+    volumes:
+      - ./ric/ric.conf:/usr/local/etc/flexric/ric.conf
+      - ./ric/xapp_kpm_gnb.conf:/usr/local/etc/flexric/xapp_kpm_gnb.conf
+      - ./ric/xapps:/usr/local/lib/python3/dist-packages/monitor   # custom xapp

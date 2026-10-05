@@ -24,7 +24,15 @@ cell_cfg:
   channel_bandwidth_MHz: 20         # Bandwith in MHz. Number of PRBs will be automatically derived. Determinar el max_nof_prb
   common_scs: 30                    # Subcarrier spacing in kHz used for data.
   plmn: "99970"                     # PLMN broadcasted by the gNB.a
-  tac: 1                            # Tracking area code (needs to match the core configuration)..
+  tac: 1                            # Tracking area code (needs to match the core configuration).
+
+e2:
+  enable_du_e2: true                    # Enables the E2 agent for DU.
+  addrs: 172.22.0.20                    # Sets the RIC IP address.
+  port: 36421                           # Optional UINT (36421). Sets the RIC port. Supported: [20000 - 40000].
+  bind_addrs: 172.22.0.13               # Sets the local bind addresses for the E2 interface.
+  e2sm_kpm_enabled: true                # Enables the E2SM KPM service module.
+  e2sm_rc_enabled: true                 # Enable RC service module
 
 log:
   filename: /var/log/ocudu/gnb.log         # Path of the log file.
@@ -36,3 +44,14 @@ pcap:
   mac_filename: /tmp/gnb_mac.pcap   # Path where the MAC PCAP is stored.
   ngap_enable: false                # Set to true to enable NGAP PCAPs.
   ngap_filename: /tmp/gnb_ngap.pcap # Path where the NGAP PCAP is stored.
+
+metrics:
+  enable_json: false
+  enable_log: true
+  periodicity:
+    du_report_period: 1000
+  layers:
+    enable_sched: true
+    enable_sched_ue: true
+    enable_du_low: true
+
