@@ -24,7 +24,7 @@ RUN apt-get update && \
       libzmq3-dev \
       patch \
       tar \
-      awk && \
+      mawk && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
