@@ -1,4 +1,4 @@
-# Detaction deployment
+# DetAction deployment
 The whole deployment (testbed) can be found at ./deployment/README.md.
 
 # DetAction Module for Jamming Detection in a 5G-like Architecture
